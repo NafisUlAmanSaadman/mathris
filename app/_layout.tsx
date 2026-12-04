@@ -7,7 +7,24 @@ import { db } from '../data/sqliteRepository';
 import { useProgressStore } from '../store/progressStore';
 import { loadSounds } from '../engine/audio';
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+let bootPromise: Promise<void> | null = null;
+
+function bootApp(): Promise<void> {
+  if (!bootPromise) {
+    bootPromise = (async () => {
+      try {
+        await db.initialize();
+        await useProgressStore.getState().load();
+        await loadSounds();
+      } catch (err) {
+        console.error('[Mathris] Boot error:', err);
+      }
+    })();
+  }
+  return bootPromise;
+}
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -21,28 +38,12 @@ export default function RootLayout() {
   });
 
   const [dbReady, setDbReady] = useState(false);
-  const loadProgress = useProgressStore(s => s.load);
-
   useEffect(() => {
-    async function boot() {
-      try {
-        // ── 1. Initialise the database ──────
-        await db.initialize();
-
-
-        // ── 2. Hydrate Zustand store from DB ──────────────────────────────
-        await loadProgress();
-
-        // ── 3. Preload audio ──────────────────────────────────────────────
-        await loadSounds();
-      } catch (err) {
-        console.error('[Mathris] Boot error:', err);
-      } finally {
-        setDbReady(true);
-      }
-    }
-
-    boot();
+    let active = true;
+    void bootApp().finally(() => {
+      if (active) setDbReady(true);
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {

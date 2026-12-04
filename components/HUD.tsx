@@ -27,11 +27,14 @@ export default function HUD({
   const monoBold = useFontFamily('monoBold');
 
   useEffect(() => {
+    let animation: Animated.CompositeAnimation;
     if (isHotStreak) {
-      Animated.spring(streakAnim, { toValue: 1, useNativeDriver: true, tension: 80, friction: 6 }).start();
+      animation = Animated.spring(streakAnim, { toValue: 1, useNativeDriver: true, tension: 80, friction: 6 });
     } else {
-      Animated.timing(streakAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start();
+      animation = Animated.timing(streakAnim, { toValue: 0, duration: 200, useNativeDriver: true });
     }
+    animation.start();
+    return () => animation.stop();
   }, [isHotStreak]);
 
   const streakScale = streakAnim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] });

@@ -39,11 +39,22 @@ export function getBrickCells(brick: FallingBrick): Array<{ row: number; col: nu
 
 /** Check if a brick position is valid (no collision, in bounds) */
 export function isValidPosition(grid: Grid, brick: FallingBrick, dRow = 0, dCol = 0): boolean {
-  return getBrickCells(brick).every(({ row, col }) => {
-    const r = row + dRow;
-    const c = col + dCol;
-    return r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS && grid[r][c] === null;
-  });
+  const { matrix } = brick.tetromino;
+  for (let r = 0; r < matrix.length; r++) {
+    for (let c = 0; c < matrix[r].length; c++) {
+      if (!matrix[r][c]) continue;
+      const gridRow = brick.row + r + dRow;
+      const gridCol = brick.col + c + dCol;
+      if (
+        gridRow < 0 || gridRow >= GRID_ROWS ||
+        gridCol < 0 || gridCol >= GRID_COLS ||
+        grid[gridRow][gridCol] !== null
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /** Lock a brick into the grid */
@@ -80,17 +91,20 @@ export function clearFullRows(grid: Grid): ClearResult {
   };
 }
 
-/** Try to rotate a brick (SRS-style: try centre, then kick offsets) */
+/** Try a rotation and nearby horizontal/vertical kicks to avoid wall/floor sticking. */
 export function tryRotate(grid: Grid, brick: FallingBrick): FallingBrick | null {
   const rotated = rotateCW(brick.tetromino.matrix);
   const candidate: FallingBrick = {
     ...brick,
     tetromino: { ...brick.tetromino, matrix: rotated },
   };
-  const kicks = [0, 1, -1, 2, -2];
-  for (const dCol of kicks) {
-    if (isValidPosition(grid, candidate, 0, dCol)) {
-      return { ...candidate, col: candidate.col + dCol };
+  const kicks: Array<[number, number]> = [
+    [0, 0], [0, 1], [0, -1], [0, 2], [0, -2],
+    [-1, 0], [-1, 1], [-1, -1], [-2, 0],
+  ];
+  for (const [dRow, dCol] of kicks) {
+    if (isValidPosition(grid, candidate, dRow, dCol)) {
+      return { ...candidate, row: candidate.row + dRow, col: candidate.col + dCol };
     }
   }
   return null;

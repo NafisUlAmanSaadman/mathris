@@ -5,6 +5,7 @@ import type { FallingBrick } from '../engine/bricks';
 import type { EquationTopic } from '../engine/equations';
 import type { Difficulty } from '../constants/config';
 import {
+  COMBO_THRESHOLD,
   FREEZE_TOKENS_PER_GAME,
   HINT_TOKENS_PER_GAME,
 } from '../constants/config';
@@ -64,7 +65,7 @@ export const useGameStore = create<GameState>((set) => ({
   setDifficulty: (difficulty) => set({ difficulty }),
   setGrid: (grid) => set({ grid }),
   setCurrentBrick: (currentBrick) => set({ currentBrick }),
-  addScore: (n) => set(s => ({ score: s.score + n })),
+  addScore: (n) => set(s => ({ score: Math.max(0, s.score + n) })),
   incrementLines: (n) => set(s => {
     const linesCleared = s.linesCleared + n;
     const level = Math.floor(linesCleared / 10) + 1;
@@ -72,7 +73,7 @@ export const useGameStore = create<GameState>((set) => ({
   }),
   incrementCombo: () => set(s => {
     const combo = s.combo + 1;
-    return { combo, isHotStreak: combo >= 3 };
+    return { combo, isHotStreak: combo >= COMBO_THRESHOLD };
   }),
   resetCombo: () => set({ combo: 0, isHotStreak: false }),
   incrementCorrectCount: () => set(s => ({ correctCount: s.correctCount + 1 })),

@@ -1,6 +1,6 @@
 import { Colors } from '../constants/theme';
 import type { Equation } from './equations';
-import type { Difficulty } from '../constants/config';
+import { WRONG_ANSWER_SPEED_PENALTY, type Difficulty } from '../constants/config';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -115,6 +115,9 @@ export function createFallingBrick(
 
 /** Apply wrong-answer speed penalty */
 export function applySpeedPenalty(brick: FallingBrick): FallingBrick {
-  const newInterval = Math.max(150, Math.round(brick.fallInterval * (1 - 0.12)));
+  const newInterval = Math.max(
+    150,
+    Math.round(brick.fallInterval * (1 - WRONG_ANSWER_SPEED_PENALTY)),
+  );
   return { ...brick, fallInterval: newInterval, retries: brick.retries + 1 };
 }

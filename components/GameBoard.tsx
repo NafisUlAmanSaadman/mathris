@@ -26,7 +26,7 @@ function BurstCell({ size, color }: { size: number; color: string }) {
   const opacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    Animated.parallel([
+    const animation = Animated.parallel([
       Animated.timing(scale, {
         toValue: 1.8,
         duration: 350,
@@ -37,7 +37,9 @@ function BurstCell({ size, color }: { size: number; color: string }) {
         duration: 350,
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
+    animation.start();
+    return () => animation.stop();
   }, [scale, opacity]);
 
   return (
@@ -55,13 +57,38 @@ function BurstCell({ size, color }: { size: number; color: string }) {
   );
 }
 
-export default function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Props) {
+const BoardBackground = React.memo(function BoardBackground({ cellSize }: { cellSize: number }) {
+  return (
+    <View style={styles.gridOverlay}>
+      {Array.from({ length: GRID_ROWS }, (_, row) => (
+        <View key={`row-${row}`} style={styles.row}>
+          {Array.from({ length: GRID_COLS }, (_, col) => (
+            <View
+              key={`bg-${row}-${col}`}
+              style={[
+                styles.cell,
+                {
+                  width: cellSize - 2,
+                  height: cellSize - 2,
+                  backgroundColor: Colors.board,
+                  margin: 1,
+                },
+              ]}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+});
+
+function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Props) {
   const { width, height } = useWindowDimensions();
   
-  // Calculate cellSize based on both width and height constraints to prevent vertical overflow
-  const maxCellWidth = Math.floor((width * 0.8) / GRID_COLS);
-  const maxCellHeight = Math.floor((height * 0.42) / GRID_ROWS); // Board takes at most ~42% of height
-  const cellSize = Math.min(maxCellWidth, maxCellHeight, 40);
+  // Keep room for the controls and keypad on short phones.
+  const maxCellWidth = Math.floor((width * 0.84) / GRID_COLS);
+  const maxCellHeight = Math.floor((height * 0.34) / GRID_ROWS);
+  const cellSize = Math.max(9, Math.min(maxCellWidth, maxCellHeight, 32));
   
   const boardWidth = cellSize * GRID_COLS;
   const boardHeight = cellSize * GRID_ROWS;
@@ -134,27 +161,7 @@ export default function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Pr
 
   return (
     <View style={[styles.board, { width: boardWidth, height: boardHeight }]}>
-      {/* Background grid */}
-      <View style={styles.gridOverlay}>
-        {Array.from({ length: GRID_ROWS }).map((_, r) => (
-          <View key={`row-${r}`} style={styles.row}>
-            {Array.from({ length: GRID_COLS }).map((__, c) => (
-              <View
-                key={`bg-${r}-${c}`}
-                style={[
-                  styles.cell,
-                  {
-                    width: cellSize - 2,
-                    height: cellSize - 2,
-                    backgroundColor: Colors.board,
-                    margin: 1,
-                  },
-                ]}
-              />
-            ))}
-          </View>
-        ))}
-      </View>
+      <BoardBackground cellSize={cellSize} />
 
       {/* Locked bricks */}
       {grid.map((row, r) =>
@@ -282,6 +289,8 @@ export default function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Pr
     </View>
   );
 }
+
+export default React.memo(GameBoard);
 
 const styles = StyleSheet.create({
   board: {

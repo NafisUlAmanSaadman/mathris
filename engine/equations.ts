@@ -218,8 +218,14 @@ function makeIntegerSystem(): Equation {
 function makeDecimalSystem(): Equation {
   // Decimals system or simple decimal coefficient system
   const X = rand(1, 5), Y = rand(1, 5);
-  const a = rand(1, 3) * 0.5, b = rand(1, 2);
-  const d = rand(1, 2), e = rand(1, 2);
+  let a: number, b: number, d: number, e: number;
+  // The determinant must be non-zero or the displayed system has no unique answer.
+  do {
+    a = rand(1, 3) * 0.5;
+    b = rand(1, 2);
+    d = rand(1, 2);
+    e = rand(1, 2);
+  } while (Math.abs(a * e - b * d) < Number.EPSILON);
   const c = a * X + b * Y;
   const f = d * X + e * Y;
   return {
@@ -281,17 +287,30 @@ export function validateAnswer(equation: Equation, input: string): boolean {
   }
 
   // Variable answers — parse into key=value map
-  const parseMap = (s: string): Record<string, string> => {
+  const parseMap = (s: string): Record<string, string> | null => {
     const map: Record<string, string> = {};
-    s.split(',').forEach(part => {
-      const [k, v] = part.split('=');
-      if (k && v !== undefined) map[k.trim()] = v.trim();
-    });
+    for (const part of s.split(',')) {
+      const separator = part.indexOf('=');
+      if (
+        separator <= 0 || separator !== part.lastIndexOf('=') ||
+        separator === part.length - 1
+      ) return null;
+      const key = part.slice(0, separator).trim();
+      const value = part.slice(separator + 1).trim();
+      if (!key || !value || Object.prototype.hasOwnProperty.call(map, key)) return null;
+      map[key] = value;
+    }
     return map;
   };
 
   const expectedMap = parseMap(expected);
   const inputMap = parseMap(clean);
+  if (!expectedMap || !inputMap) return false;
 
-  return Object.keys(expectedMap).every(k => expectedMap[k] === inputMap[k]);
+  const expectedKeys = Object.keys(expectedMap);
+  const inputKeys = Object.keys(inputMap);
+  return (
+    expectedKeys.length === inputKeys.length &&
+    expectedKeys.every(k => expectedMap[k] === inputMap[k])
+  );
 }

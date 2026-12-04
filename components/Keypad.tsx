@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { Colors, FontSize, Spacing, Radius } from '../constants/theme';
@@ -28,7 +29,8 @@ export default function Keypad({ difficulty, onSubmit, disabled }: Props) {
   const [xVal, setXVal] = useState('');
   const [yVal, setYVal] = useState('');
   const [activeField, setActiveField] = useState<'x' | 'y'>('x');
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const compact = height < 850;
 
   const isHard = difficulty === 'hard';
   const monoFont = useFontFamily('mono');
@@ -73,10 +75,40 @@ export default function Keypad({ difficulty, onSubmit, disabled }: Props) {
     setActiveField('x');
   };
 
-  const keypadW = width * 0.85;
+  const keyHandlerRef = useRef<(key: string) => void>(() => {});
+  const submitHandlerRef = useRef<() => void>(() => {});
+  keyHandlerRef.current = handleKey;
+  submitHandlerRef.current = handleSubmit;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target?.tagName ?? '')) return;
+      if (/^[0-9-]$/.test(event.key)) {
+        event.preventDefault();
+        keyHandlerRef.current(event.key);
+      } else if (event.key === 'Backspace') {
+        event.preventDefault();
+        keyHandlerRef.current('⌫');
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        submitHandlerRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const keypadW = Math.min(width * 0.85, 420);
 
   return (
-    <View style={[styles.container, { width: keypadW }]}>
+    <View style={[styles.container, {
+      width: keypadW,
+      padding: compact ? Spacing.sm : Spacing.md,
+      gap: compact ? Spacing.xs : Spacing.sm,
+    }]}>
       {/* Display row */}
       {isHard ? (
         <View style={styles.displayRow}>
@@ -118,7 +150,7 @@ export default function Keypad({ difficulty, onSubmit, disabled }: Props) {
           {row.map(key => (
             <TouchableOpacity
               key={key}
-              style={[styles.key, disabled && styles.keyDisabled]}
+              style={[styles.key, { paddingVertical: compact ? Spacing.sm : Spacing.md }, disabled && styles.keyDisabled]}
               onPress={() => handleKey(key)}
               activeOpacity={0.7}
             >
@@ -130,7 +162,7 @@ export default function Keypad({ difficulty, onSubmit, disabled }: Props) {
 
       {/* Submit button */}
       <TouchableOpacity
-        style={[styles.submitButton, disabled && styles.keyDisabled]}
+        style={[styles.submitButton, { paddingVertical: compact ? Spacing.sm : Spacing.md }, disabled && styles.keyDisabled]}
         onPress={handleSubmit}
         activeOpacity={0.8}
       >

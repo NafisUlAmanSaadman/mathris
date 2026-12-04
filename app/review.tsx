@@ -24,7 +24,7 @@ function computeStars(accuracy: number): number {
 export default function ReviewScreen() {
   const router = useRouter();
   const { score, resetGame } = useGameStore();
-  const { wrongAnswerLog, sessionHistory, clearWrongLog } = useProgressStore();
+  const { lastSessionWrongAnswers, sessionHistory, clearWrongLog } = useProgressStore();
 
   // Typography for dyslexia accessibility
   const headingFont = useFontFamily('heading');
@@ -37,10 +37,7 @@ export default function ReviewScreen() {
   const accuracy = lastSession?.accuracy ?? 0;
   const stars = computeStars(accuracy);
 
-  // Wrong answers from the most recent session (last hour)
-  const sessionWrong: WrongAnswerEntry[] = wrongAnswerLog.filter(
-    (w: WrongAnswerEntry) => Date.now() - w.timestamp < 3_600_000,
-  );
+  const sessionWrong: WrongAnswerEntry[] = lastSessionWrongAnswers;
 
   const handlePlayAgain = () => {
     triggerImpactHaptic();

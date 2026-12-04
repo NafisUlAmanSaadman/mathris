@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -19,8 +19,6 @@ interface Props {
   newLevel: number;
   onClose: () => void;
 }
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const PARTICLE_COUNT = 20;
 const PARTICLE_COLORS = [
@@ -62,6 +60,7 @@ function Particle({ p, particlesProgress }: { p: typeof PARTICLES[number]; parti
 }
 
 export default function LevelUpOverlay({ newLevel, onClose }: Props) {
+  const { width: screenWidth } = useWindowDimensions();
   const headingFont = useFontFamily('heading');
   const bodyFont = useFontFamily('body');
   const monoBoldFont = useFontFamily('monoBold');
@@ -116,7 +115,7 @@ export default function LevelUpOverlay({ newLevel, onClose }: Props) {
       ))}
 
       {/* Card */}
-      <Animated.View style={[styles.card, cardStyle]}>
+      <Animated.View style={[styles.card, { width: screenWidth * 0.82 }, cardStyle]}>
         <Text style={[styles.title, { fontFamily: headingFont }]}>STAGE UP</Text>
         <Text style={[styles.subtitle, { fontFamily: bodyFont }]}>Keep going</Text>
 
@@ -150,7 +149,6 @@ const styles = StyleSheet.create({
     zIndex: 9999,
   },
   card: {
-    width: SCREEN_WIDTH * 0.82,
     backgroundColor: Colors.bgCard,
     borderRadius: Radius.xl,
     borderWidth: 1,

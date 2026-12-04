@@ -30,9 +30,10 @@
       "expo-font",
       "expo-status-bar",
       [
-        "expo-av",
+        "expo-audio",
         {
-          "microphonePermission": false
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ]
     ],

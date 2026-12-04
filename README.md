@@ -209,7 +209,7 @@ Select a specific topic (e.g. *"only division"* or *"one-step algebra"*) from th
 │   game-over check)   │                                      │
 ├──────────────────────┼──────────────────────────────────────┤
 │  engine/equations.ts │  engine/audio.ts                     │
-│  (Easy/Med/Hard      │  (expo-av: lock, clear, wrong,       │
+│  (Easy/Med/Hard      │  (expo-audio: lock, clear, wrong,    │
 │   generators,        │   streak, freeze, hint, gameover)    │
 │   validator, hints)  │                                      │
 └─────────────────────────────────────────────────────────────┘
@@ -334,7 +334,7 @@ Features:
 | Game renderer | **@shopify/react-native-skia** | 2.6 | Smooth 60fps canvas drawing |
 | State management | **Zustand** | 5.0 | Lightweight reactive stores |
 | Database | **expo-sqlite** | 56.0 | Bundled, offline, no server |
-| Audio | **expo-av** | 16.0 | Cross-platform sound effects |
+| Audio | **expo-audio** | 56.0 | Cross-platform sound effects |
 | Charts | **react-native-chart-kit** | 6.12 | Analytics visualisation |
 | Animation | **react-native-reanimated** | 4.3 | Spring animations |
 | Typography | **Outfit + JetBrains Mono** | — | Premium feel + monospaced equations |
@@ -366,7 +366,7 @@ mathris/
 │   ├── engine.ts                # Grid, collision, row-clear, rotation, ghost
 │   ├── bricks.ts                # 7 tetrominoes, factory, speed penalty
 │   ├── equations.ts             # Generator (Easy/Med/Hard) + validator + hints
-│   └── audio.ts                 # expo-av sound controller
+│   └── audio.ts                 # expo-audio sound controller
 │
 ├── store/
 │   ├── gameStore.ts             # Zustand: all real-time game state

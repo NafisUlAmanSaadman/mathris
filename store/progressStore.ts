@@ -14,6 +14,8 @@ export interface ProgressState {
   totalGames: number;
   masteryByTopic: Record<string, MasteryEntry>;
   wrongAnswerLog: WrongAnswerEntry[];
+  /** Wrong answers from the most recently completed game. */
+  lastSessionWrongAnswers: WrongAnswerEntry[];
   sessionHistory: SessionRecord[];
 
   // Settings / Accessibility
@@ -52,6 +54,7 @@ export interface ProgressState {
 
   /** Clear the wrong-answer log */
   clearWrongLog: () => Promise<void>;
+  setLastSessionWrongAnswers: (entries: WrongAnswerEntry[]) => void;
 
   /** Hard reset — wipes all DB data and resets in-memory state */
   clearAll: () => Promise<void>;
@@ -71,6 +74,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
   totalGames: 0,
   masteryByTopic: {},
   wrongAnswerLog: [],
+  lastSessionWrongAnswers: [],
   sessionHistory: [],
   dyslexiaFontEnabled: false,
   adaptiveModeEnabled: false,
@@ -206,8 +210,10 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
 
   clearWrongLog: async () => {
     await db.clearWrongAnswers();
-    set({ wrongAnswerLog: [] });
+    set({ wrongAnswerLog: [], lastSessionWrongAnswers: [] });
   },
+
+  setLastSessionWrongAnswers: (entries) => set({ lastSessionWrongAnswers: entries }),
 
   // ── clearAll ──────────────────────────────────────────────────────────────
 
@@ -219,6 +225,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
       totalGames: 0,
       masteryByTopic: {},
       wrongAnswerLog: [],
+      lastSessionWrongAnswers: [],
       sessionHistory: [],
     });
   },
