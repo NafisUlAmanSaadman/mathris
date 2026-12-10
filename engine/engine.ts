@@ -147,7 +147,7 @@ export interface ChainClearResult {
   clearedCellPositions: Array<{ row: number; col: number }>;
 }
 
-/** Clear completed rows, their associated piece cells, apply gravity */
+/** Clear only completed rows, then let the cells above fall into the gaps. */
 export function clearLinesChain(grid: Grid): ChainClearResult {
   const completedRows: number[] = [];
   for (let r = 0; r < GRID_ROWS; r++) {
@@ -160,27 +160,13 @@ export function clearLinesChain(grid: Grid): ChainClearResult {
     return { grid, linesCleared: 0, clearedCellPositions: [] };
   }
 
-  // Collect pieceIds of all cells in completed rows
-  const pieceIdsToClear = new Set<string>();
-  completedRows.forEach(r => {
-    grid[r].forEach(cell => {
-      if (cell) pieceIdsToClear.add(cell.pieceId);
-    });
-  });
+  const completedRowSet = new Set(completedRows);
+  const clearedCellPositions = completedRows.flatMap(row =>
+    grid[row].map((_, col) => ({ row, col })),
+  );
 
-  // Track cleared positions
-  const clearedCellPositions: Array<{ row: number; col: number }> = [];
-  grid.forEach((row, r) => {
-    row.forEach((cell, c) => {
-      if (cell && pieceIdsToClear.has(cell.pieceId)) {
-        clearedCellPositions.push({ row: r, col: c });
-      }
-    });
-  });
-
-  // Clear all cells with these pieceIds
-  const newGrid = grid.map(row =>
-    row.map(cell => (cell && pieceIdsToClear.has(cell.pieceId) ? null : cell))
+  const newGrid = grid.map((row, rowIndex) =>
+    row.map(cell => completedRowSet.has(rowIndex) ? null : cell),
   );
 
   // Apply gravity collapse

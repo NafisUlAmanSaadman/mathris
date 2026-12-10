@@ -1,11 +1,10 @@
 import React, { useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Animated, useWindowDimensions } from 'react-native';
 import { GRID_COLS, GRID_ROWS } from '../constants/config';
 import { Colors } from '../constants/theme';
 import type { Grid } from '../engine/engine';
 import { getBrickCells, getGhostRow } from '../engine/engine';
 import type { FallingBrick } from '../engine/bricks';
-import type { Equation } from '../engine/equations';
 
 interface BurstingCell {
   id: string;
@@ -103,62 +102,6 @@ function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Props) {
     [currentBrick],
   );
 
-  // Group locked cells by pieceId to find their visual centers for placing the equation badges
-  const pieceCenters = useMemo(() => {
-    interface PieceGroup {
-      color: string;
-      equation: Equation;
-      cells: Array<{ r: number; c: number }>;
-    }
-    const pieces: Record<string, PieceGroup> = {};
-
-    grid.forEach((row, r) => {
-      row.forEach((cell, c) => {
-        if (cell) {
-          if (!pieces[cell.pieceId]) {
-            pieces[cell.pieceId] = {
-              color: cell.color,
-              equation: cell.equation,
-              cells: [],
-            };
-          }
-          pieces[cell.pieceId].cells.push({ r, c });
-        }
-      });
-    });
-
-    return Object.entries(pieces).map(([pieceId, group]) => {
-      const sumR = group.cells.reduce((sum, cell) => sum + cell.r, 0);
-      const sumC = group.cells.reduce((sum, cell) => sum + cell.c, 0);
-      const avgR = sumR / group.cells.length;
-      const avgC = sumC / group.cells.length;
-
-      return {
-        pieceId,
-        equation: group.equation,
-        color: group.color,
-        x: avgC * cellSize + cellSize / 2,
-        y: avgR * cellSize + cellSize / 2,
-      };
-    });
-  }, [grid, cellSize]);
-
-  // Center coordinates of the active falling brick
-  const activeCenter = useMemo(() => {
-    if (!currentBrick || currentCells.length === 0) return null;
-    const sumR = currentCells.reduce((sum, cell) => sum + cell.row, 0);
-    const sumC = currentCells.reduce((sum, cell) => sum + cell.col, 0);
-    const avgR = sumR / currentCells.length;
-    const avgC = sumC / currentCells.length;
-
-    return {
-      equation: currentBrick.equation,
-      color: currentBrick.tetromino.color,
-      x: avgC * cellSize + cellSize / 2,
-      y: avgR * cellSize + cellSize / 2,
-    };
-  }, [currentBrick, currentCells, cellSize]);
-
   return (
     <View style={[styles.board, { width: boardWidth, height: boardHeight }]}>
       <BoardBackground cellSize={cellSize} />
@@ -247,45 +190,6 @@ function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Props) {
         </View>
       ))}
 
-      {/* Floating chalk equation badges for locked pieces */}
-      {pieceCenters.map(center => (
-        <View
-          key={`badge-${center.pieceId}`}
-          style={[
-            styles.equationBadge,
-            {
-              left: center.x - 45,
-              top: center.y - 14,
-              borderColor: center.color,
-            },
-          ]}
-        >
-          <Text style={styles.badgeText} numberOfLines={2}>
-            {center.equation.display.replace(/\n/g, ' ')}
-          </Text>
-        </View>
-      ))}
-
-      {/* Floating chalk equation badge for active brick */}
-      {activeCenter && (
-        <View
-          key="badge-active"
-          style={[
-            styles.equationBadge,
-            {
-              left: activeCenter.x - 45,
-              top: activeCenter.y - 14,
-              borderColor: activeCenter.color,
-              backgroundColor: 'rgba(20, 20, 20, 0.95)',
-              borderWidth: 2,
-            },
-          ]}
-        >
-          <Text style={[styles.badgeText, { color: '#fff', fontSize: 10 }]} numberOfLines={2}>
-            {activeCenter.equation.display.replace(/\n/g, ' ')}
-          </Text>
-        </View>
-      )}
     </View>
   );
 }
@@ -317,28 +221,5 @@ const styles = StyleSheet.create({
   },
   brickCell: {
     borderRadius: 3,
-  },
-  equationBadge: {
-    position: 'absolute',
-    width: 90,
-    height: 28,
-    backgroundColor: 'rgba(0, 0, 0, 0.85)',
-    borderRadius: 6,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.5,
-    shadowRadius: 3,
-    elevation: 5,
-    paddingHorizontal: 2,
-  },
-  badgeText: {
-    color: '#e8e4dc',
-    fontSize: 9,
-    fontWeight: 'bold',
-    textAlign: 'center',
   },
 });

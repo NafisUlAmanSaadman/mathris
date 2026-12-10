@@ -18,11 +18,11 @@ import GameBoard from '../components/GameBoard';
 import Keypad from '../components/Keypad';
 import HUD from '../components/HUD';
 import HintModal from '../components/HintModal';
+import PauseSettingsModal from '../components/PauseSettingsModal';
 import LevelUpOverlay from '../components/LevelUpOverlay';
 import { getWeightedTopicList } from '../engine/mlModel';
 import { triggerSuccessHaptic, triggerErrorHaptic, triggerImpactHaptic } from '../utils/haptics';
 import {
-  applyGridGravity,
   clearLinesChain,
   getBrickCells,
   getGhostRow,
@@ -123,6 +123,8 @@ export default function GameScreen() {
   const hintTokens = useGameStore(state => state.hintTokens);
   const wrongAnswerFlash = useGameStore(state => state.wrongAnswerFlash);
   const [hintVisible, setHintVisible] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [confirmExitOnOpen, setConfirmExitOnOpen] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [feedbackColor, setFeedbackColor] = useState(Colors.success);
   const [bursts, setBursts] = useState<BurstCellData[]>([]);
@@ -538,54 +540,6 @@ export default function GameScreen() {
       return;
     }
 
-    let matchingPieceId: string | null = null;
-    let matchingColor = Colors.primary;
-    let matchingTopic: string | null = null;
-    for (let row = 0; row < GRID_ROWS && matchingPieceId === null; row++) {
-      for (let col = 0; col < GRID_COLS; col++) {
-        const cell = simulation.grid[row][col];
-        if (cell && validateAnswer(cell.equation, input)) {
-          matchingPieceId = cell.pieceId;
-          matchingColor = cell.color;
-          matchingTopic = cell.equation.topic;
-          break;
-        }
-      }
-    }
-
-    if (matchingPieceId && matchingTopic) {
-      triggerSuccessHaptic();
-      const cellsToBurst: Array<{ row: number; col: number }> = [];
-      const nextGrid = simulation.grid.map((gridRow, row) => gridRow.map((cell, col) => {
-        if (cell?.pieceId === matchingPieceId) {
-          cellsToBurst.push({ row, col });
-          return null;
-        }
-        return cell;
-      }));
-      triggerBurstAnimation(cellsToBurst, matchingColor);
-      useGameStore.getState().incrementCombo();
-      useGameStore.getState().incrementCorrectCount();
-      simulation.correctCount++;
-      const points = awardPoints(5);
-      reportBackgroundFailure('Correct-answer record', useProgressStore.getState().recordCorrect(matchingTopic));
-      reportBackgroundFailure('Correct-answer XP', useProgressStore.getState().addXP(3));
-      showFeedback(`✓ Solved on Ground! +${points}`, Colors.success);
-      void playSound('clear');
-
-      const collapsedGrid = applyGridGravity(nextGrid);
-      const result = clearLinesChain(collapsedGrid);
-      publishGrid(result.grid);
-      if (result.linesCleared > 0) {
-        void playSound('clear');
-        awardPoints(SCORE.rowClearMulti(result.linesCleared));
-        useGameStore.getState().incrementLines(result.linesCleared);
-        reportBackgroundFailure('Row-clear XP', useProgressStore.getState().addXP(result.linesCleared * XP_PER_ROW_CLEAR));
-        triggerBurstAnimation(result.clearedCellPositions, Colors.white);
-      }
-      return;
-    }
-
     simulation.wrongCount++;
     triggerErrorHaptic();
     useGameStore.getState().resetCombo();
@@ -604,29 +558,7 @@ export default function GameScreen() {
     if (brick.retries < MAX_RETRIES) publishBrick(applySpeedPenalty(brick));
     showFeedback('✗ No matching equation!', Colors.danger);
     void playSound('wrong');
-  }, [awardPoints, publishBrick, publishGrid, showFeedback, triggerBurstAnimation]);
-
-  const moveLeft = useCallback(() => {
-    const simulation = simulationRef.current;
-    if (simulation.phase !== 'playing' || levelUpRef.current || !simulation.brick) return;
-    void unlockAudio();
-    triggerImpactHaptic();
-    if (isValidPosition(simulation.grid, simulation.brick, 0, -1)) {
-      simulation.lockAccumulatorMs = 0;
-      publishBrick({ ...simulation.brick, col: simulation.brick.col - 1 });
-    }
-  }, [publishBrick]);
-
-  const moveRight = useCallback(() => {
-    const simulation = simulationRef.current;
-    if (simulation.phase !== 'playing' || levelUpRef.current || !simulation.brick) return;
-    void unlockAudio();
-    triggerImpactHaptic();
-    if (isValidPosition(simulation.grid, simulation.brick, 0, 1)) {
-      simulation.lockAccumulatorMs = 0;
-      publishBrick({ ...simulation.brick, col: simulation.brick.col + 1 });
-    }
-  }, [publishBrick]);
+  }, [awardPoints, publishBrick, showFeedback, triggerBurstAnimation]);
 
   const rotateBrick = useCallback(() => {
     const simulation = simulationRef.current;
@@ -692,20 +624,37 @@ export default function GameScreen() {
     router.back();
   }, [router]);
 
-  const controlsRef = useRef({ moveLeft, moveRight, rotateBrick, hardDrop });
-  controlsRef.current = { moveLeft, moveRight, rotateBrick, hardDrop };
+  const handleOpenSettings = useCallback(() => {
+    simulationRef.current.phase = 'paused';
+    useGameStore.getState().setPhase('paused');
+    setConfirmExitOnOpen(false);
+    setSettingsVisible(true);
+  }, []);
+
+  const handleOpenExitConfirm = useCallback(() => {
+    simulationRef.current.phase = 'paused';
+    useGameStore.getState().setPhase('paused');
+    setConfirmExitOnOpen(true);
+    setSettingsVisible(true);
+  }, []);
+
+  const handleResume = useCallback(() => {
+    simulationRef.current.phase = 'playing';
+    useGameStore.getState().setPhase('playing');
+    setSettingsVisible(false);
+    setConfirmExitOnOpen(false);
+  }, []);
+
+  const controlsRef = useRef({ rotateBrick, hardDrop });
+  controlsRef.current = { rotateBrick, hardDrop };
   const boardPanResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) =>
       Math.abs(gesture.dx) > 12 || Math.abs(gesture.dy) > 12,
     onPanResponderRelease: (_event, gesture) => {
-      if (Math.abs(gesture.dx) > Math.abs(gesture.dy) && Math.abs(gesture.dx) > 24) {
-        const moves = Math.min(4, Math.max(1, Math.floor(Math.abs(gesture.dx) / 48)));
-        const move = gesture.dx < 0 ? controlsRef.current.moveLeft : controlsRef.current.moveRight;
-        for (let index = 0; index < moves; index++) move();
-      } else if (gesture.dy > 32) {
+      if (Math.abs(gesture.dy) > Math.abs(gesture.dx) && gesture.dy > 32) {
         controlsRef.current.hardDrop();
-      } else if (gesture.dy < -32) {
+      } else if (Math.abs(gesture.dy) > Math.abs(gesture.dx) && gesture.dy < -32) {
         controlsRef.current.rotateBrick();
       }
     },
@@ -719,9 +668,7 @@ export default function GameScreen() {
       if (target?.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target?.tagName ?? '')) return;
       const key = event.key.toLowerCase();
       const controls = controlsRef.current;
-      if (key === 'arrowleft' || key === 'a') controls.moveLeft();
-      else if (key === 'arrowright' || key === 'd') controls.moveRight();
-      else if (key === 'arrowup' || key === 'w') controls.rotateBrick();
+      if (key === 'arrowup' || key === 'w') controls.rotateBrick();
       else if (key === 'arrowdown' || key === ' ') controls.hardDrop();
       else return;
       event.preventDefault();
@@ -733,8 +680,12 @@ export default function GameScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleExit} style={styles.backBtn} accessibilityLabel="Leave game">
-          <Text style={styles.backBtnText}>✕</Text>
+        <TouchableOpacity onPress={handleOpenExitConfirm} style={styles.backBtn} accessibilityLabel="Exit game">
+          <Text style={styles.backBtnText}>‹</Text>
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { fontFamily: bodyFont }]}>MATHRIS</Text>
+        <TouchableOpacity onPress={handleOpenSettings} style={styles.settingsBtn} accessibilityLabel="Pause and settings" activeOpacity={0.75}>
+          <Text style={[styles.settingsBtnText, { fontFamily: monoBoldFont }]}>⚙</Text>
         </TouchableOpacity>
       </View>
 
@@ -766,17 +717,11 @@ export default function GameScreen() {
 
       <View style={styles.controlsRow}>
         <View style={styles.controlsGroup}>
-          <TouchableOpacity style={styles.controlBtn} onPress={moveLeft} accessibilityLabel="Move left">
-            <Text style={[styles.controlText, { fontFamily: monoBoldFont }]}>◀</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.controlBtn} onPress={rotateBrick} accessibilityLabel="Rotate brick">
+          <TouchableOpacity style={styles.controlBtn} onPress={rotateBrick} accessibilityLabel="Rotate falling piece" activeOpacity={0.75}>
             <Text style={[styles.controlText, { fontFamily: monoBoldFont }]}>↻</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.controlBtn} onPress={hardDrop} accessibilityLabel="Hard drop">
-            <Text style={[styles.controlText, { fontFamily: monoBoldFont }]}>▼▼</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.controlBtn} onPress={moveRight} accessibilityLabel="Move right">
-            <Text style={[styles.controlText, { fontFamily: monoBoldFont }]}>▶</Text>
+          <TouchableOpacity style={styles.controlBtn} onPress={hardDrop} accessibilityLabel="Drop piece now" activeOpacity={0.75}>
+            <Text style={[styles.controlText, { fontFamily: monoBoldFont }]}>▼</Text>
           </TouchableOpacity>
         </View>
 
@@ -798,13 +743,25 @@ export default function GameScreen() {
         </View>
       </View>
 
-      <Keypad difficulty={difficulty} onSubmit={handleAnswer} disabled={phase !== 'playing' || levelUpActive} />
+      <Keypad
+        difficulty={difficulty}
+        correctAnswer={currentBrick?.equation.answer ?? ''}
+        onSubmit={handleAnswer}
+        disabled={phase !== 'playing' || levelUpActive || !currentBrick}
+      />
 
       <HintModal
         visible={hintVisible}
         hints={currentBrick?.equation.hints ?? []}
         scoreDeduction={HINT_SCORE_COST}
         onClose={() => setHintVisible(false)}
+      />
+
+      <PauseSettingsModal
+        visible={settingsVisible}
+        confirmExitOnOpen={confirmExitOnOpen}
+        onResume={handleResume}
+        onExit={handleExit}
       />
 
       {levelUpActive && <LevelUpOverlay newLevel={level} onClose={handleCloseLevelUp} />}
@@ -817,20 +774,33 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.xs,
+    paddingVertical: Spacing.xs + 2,
   },
   backBtn: {
-    width: 32,
-    height: 32,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.bgCard,
+    backgroundColor: Colors.bgSurface,
     borderRadius: Radius.full,
     borderWidth: 1,
     borderColor: Colors.bgBorder,
   },
-  backBtnText: { color: Colors.muted, fontSize: FontSize.md },
+  backBtnText: { color: Colors.offWhite, fontSize: 34, lineHeight: 38, marginTop: -3 },
+  headerTitle: { color: Colors.muted, fontSize: FontSize.xs, letterSpacing: 2.5 },
+  settingsBtn: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.bgSurface,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: Colors.bgBorder,
+  },
+  settingsBtnText: { color: Colors.primaryLight, fontSize: 22 },
   boardWrapper: { alignItems: 'center', marginVertical: Spacing.xs },
   chalkStrip: {
     backgroundColor: Colors.primary,
@@ -859,9 +829,10 @@ const styles = StyleSheet.create({
   },
   feedbackText: { color: Colors.white, fontSize: FontSize.md },
   controlsRow: { flexDirection: 'row', gap: Spacing.sm, paddingHorizontal: Spacing.xl, marginVertical: Spacing.xs },
-  controlsGroup: { flex: 3, flexDirection: 'row', gap: Spacing.xs },
+  controlsGroup: { flex: 1, flexDirection: 'row', gap: Spacing.sm },
   controlBtn: {
     flex: 1,
+    minHeight: 48,
     backgroundColor: Colors.bgCard,
     borderRadius: Radius.md,
     paddingVertical: Spacing.sm,
