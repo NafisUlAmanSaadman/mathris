@@ -12,14 +12,14 @@ import { useRouter } from 'expo-router';
 import { BarChart, LineChart } from 'react-native-chart-kit';
 import { useProgressStore, useFontFamily } from '../store/progressStore';
 import type { SessionRecord } from '../data/repository';
-import { Colors, FontSize, Spacing, Radius } from '../constants/theme';
+import { Colors, colorWithOpacity, FontSize, Spacing, Radius } from '../constants/theme';
 import { trainMathMastery } from '../engine/mlModel';
 import { triggerImpactHaptic } from '../utils/haptics';
 
 const CHART_CONFIG = {
   backgroundGradientFrom: Colors.bgCard,
   backgroundGradientTo: Colors.bgCard,
-  color: (opacity = 1) => `rgba(232, 115, 90, ${opacity})`, // coral color
+  color: (opacity = 1) => colorWithOpacity(Colors.primary, opacity),
   labelColor: () => Colors.muted,
   strokeWidth: 2,
   barPercentage: 0.6,

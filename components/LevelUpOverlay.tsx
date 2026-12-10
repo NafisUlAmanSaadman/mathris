@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   buttonText: {
-    color: Colors.white,
+    color: Colors.bg,
     fontSize: FontSize.lg,
     letterSpacing: 0.5,
   },

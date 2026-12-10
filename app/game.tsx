@@ -54,7 +54,7 @@ import {
   XP_PER_CORRECT,
   XP_PER_ROW_CLEAR,
 } from '../constants/config';
-import { Colors, FontSize, Radius, Spacing } from '../constants/theme';
+import { Colors, colorWithOpacity, FontSize, Radius, Spacing } from '../constants/theme';
 
 const MAX_FRAME_DELTA_SECONDS = 1 / 30;
 const WRONG_FLASH_MS = 350;
@@ -814,8 +814,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.primaryLight,
   },
-  chalkLabel: { color: 'rgba(232, 228, 220, 0.75)', fontSize: FontSize.xs, letterSpacing: 1.5, marginBottom: 2 },
-  chalkEquation: { color: Colors.white, fontSize: FontSize.lg, letterSpacing: 0.5, textAlign: 'center' },
+  chalkLabel: { color: colorWithOpacity(Colors.bg, 0.72), fontSize: FontSize.xs, letterSpacing: 1.5, marginBottom: 2 },
+  chalkEquation: { color: Colors.bg, fontSize: FontSize.lg, letterSpacing: 0.5, textAlign: 'center' },
   feedbackBanner: {
     position: 'absolute',
     top: 100,

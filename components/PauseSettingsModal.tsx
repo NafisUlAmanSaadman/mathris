@@ -161,6 +161,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.bgBorder,
   },
-  primaryText: { color: Colors.white, fontSize: FontSize.md },
+  primaryText: { color: Colors.bg, fontSize: FontSize.md },
   secondaryText: { color: Colors.offWhite, fontSize: FontSize.md },
 });

@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useGameStore } from '../store/gameStore';
 import { useProgressStore, useFontFamily } from '../store/progressStore';
-import { Colors, FontSize, Spacing, Radius } from '../constants/theme';
+import { Colors, colorWithOpacity, FontSize, Spacing, Radius } from '../constants/theme';
 import type { Difficulty } from '../constants/config';
 import { DIFFICULTY_LABELS } from '../constants/config';
 import MenuSkiaRain from '../components/MenuSkiaRain';
@@ -102,13 +102,13 @@ export default function MenuScreen() {
               {/* Colorful Title "MATHRIS" */}
               <View style={styles.titleContainer}>
                 {[
-                  { char: 'M', color: '#F09A37' },
-                  { char: 'A', color: '#37C4D8' },
-                  { char: 'T', color: '#6BBF8A' },
-                  { char: 'H', color: '#E8735A' },
-                  { char: 'R', color: '#E8A94B' },
-                  { char: 'I', color: '#5B8FD9' },
-                  { char: 'S', color: '#B07CD8' },
+                  { char: 'M', color: Colors.brickO },
+                  { char: 'A', color: Colors.brickI },
+                  { char: 'T', color: Colors.brickS },
+                  { char: 'H', color: Colors.primary },
+                  { char: 'R', color: Colors.brickL },
+                  { char: 'I', color: Colors.brickJ },
+                  { char: 'S', color: Colors.brickT },
                 ].map((item, idx) => (
                   <Text
                     key={idx}
@@ -226,7 +226,7 @@ export default function MenuScreen() {
                   triggerImpactHaptic();
                   toggleDyslexiaFont();
                 }}
-                trackColor={{ false: Colors.bgSurface, true: 'rgba(232, 115, 90, 0.4)' }}
+                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.4) }}
                 thumbColor={dyslexiaFontEnabled ? Colors.primary : Colors.muted}
               />
             </View>
@@ -245,7 +245,7 @@ export default function MenuScreen() {
                   triggerImpactHaptic();
                   toggleHaptics();
                 }}
-                trackColor={{ false: Colors.bgSurface, true: 'rgba(232, 115, 90, 0.4)' }}
+                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.4) }}
                 thumbColor={hapticsEnabled ? Colors.primary : Colors.muted}
               />
             </View>
@@ -264,7 +264,7 @@ export default function MenuScreen() {
                   triggerImpactHaptic();
                   toggleAdaptiveMode();
                 }}
-                trackColor={{ false: Colors.bgSurface, true: 'rgba(232, 115, 90, 0.4)' }}
+                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.4) }}
                 thumbColor={adaptiveModeEnabled ? Colors.primary : Colors.muted}
               />
             </View>
@@ -303,18 +303,17 @@ const styles = StyleSheet.create({
   },
   badgeBorder: {
     borderWidth: 3,
-    borderColor: '#37C4D8', // Bright retro cyan border
+    borderColor: Colors.primary,
     borderRadius: Radius.xl,
     padding: 6,
-    // Soft cyan glow
-    shadowColor: '#37C4D8',
+    shadowColor: Colors.primary,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.5,
     shadowRadius: 15,
     elevation: 8,
   },
   badgeContent: {
-    backgroundColor: '#1E2433', // Graphite/Card background
+    backgroundColor: Colors.bgCard,
     borderRadius: Radius.lg,
     paddingHorizontal: Spacing.xl,
     paddingTop: 100, // Make room for floating blocks
@@ -341,7 +340,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(232, 228, 220, 0.3)',
+    borderColor: colorWithOpacity(Colors.white, 0.3),
     // Soft drop shadow on blocks
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -350,7 +349,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   blockText: {
-    color: Colors.white,
+    color: Colors.bg,
     fontSize: FontSize.xs,
   },
   titleContainer: {
@@ -368,15 +367,15 @@ const styles = StyleSheet.create({
     textShadowRadius: 3,
   },
   taglineBanner: {
-    backgroundColor: Colors.bg,
+    backgroundColor: Colors.bgCard,
     borderRadius: Radius.full,
     paddingVertical: Spacing.xs,
     paddingHorizontal: Spacing.md,
     borderWidth: 1,
-    borderColor: '#37C4D8',
+    borderColor: Colors.primary,
   },
   taglineText: {
-    color: Colors.white,
+    color: Colors.primaryLight,
     fontSize: 10,
     letterSpacing: 1.5,
     textAlign: 'center',
@@ -415,7 +414,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
   },
   segmentTextActive: {
-    color: Colors.white,
+    color: Colors.bg,
   },
   difficultyDescText: {
     color: Colors.offWhite,
@@ -430,7 +429,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   playButtonText: {
-    color: Colors.white,
+    color: Colors.bg,
     fontSize: FontSize.xl,
     letterSpacing: 2,
   },

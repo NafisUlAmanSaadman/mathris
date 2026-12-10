@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   stepDotText: {
-    color: Colors.white,
+    color: Colors.bg,
     fontSize: FontSize.xs,
   },
   stepText: {
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   nextBtnText: {
-    color: Colors.white,
+    color: Colors.bg,
     fontSize: FontSize.lg,
   },
   doneBtn: {

@@ -116,7 +116,7 @@ export default function TopicSelectScreen() {
           onPress={handleStart}
           disabled={!selected}
         >
-          <Text style={[styles.startBtnText, { fontFamily: headingFont }]}>
+          <Text style={[styles.startBtnText, !selected && styles.startBtnTextDisabled, { fontFamily: headingFont }]}>
             {selected ? `Practice ${selected.label}` : 'Select a topic'}
           </Text>
         </TouchableOpacity>
@@ -214,7 +214,8 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   startBtnText: {
-    color: Colors.white,
+    color: Colors.bg,
     fontSize: FontSize.lg,
   },
+  startBtnTextDisabled: { color: Colors.muted },
 });

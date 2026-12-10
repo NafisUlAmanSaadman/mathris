@@ -6,6 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { db } from '../data/sqliteRepository';
 import { useProgressStore } from '../store/progressStore';
 import { loadSounds } from '../engine/audio';
+import { Colors } from '../constants/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -60,7 +61,7 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#0D0D1A' },
+          contentStyle: { backgroundColor: Colors.bg },
           animation: 'fade',
         }}
       />

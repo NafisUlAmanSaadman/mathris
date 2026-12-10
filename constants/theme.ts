@@ -46,6 +46,14 @@ export const Colors = {
   board: '#151C28',
 };
 
+export function colorWithOpacity(color: string, opacity: number): string {
+  const hex = color.replace('#', '');
+  const red = parseInt(hex.slice(0, 2), 16);
+  const green = parseInt(hex.slice(2, 4), 16);
+  const blue = parseInt(hex.slice(4, 6), 16);
+  return `rgba(${red}, ${green}, ${blue}, ${Math.max(0, Math.min(1, opacity))})`;
+}
+
 export const FontFamily = {
   heading: 'Outfit-Bold',
   headingMedium: 'Outfit-Medium',

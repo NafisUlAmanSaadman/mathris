@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   playAgainText: {
-    color: Colors.white,
+    color: Colors.bg,
     fontSize: FontSize.lg,
   },
   menuBtn: {
