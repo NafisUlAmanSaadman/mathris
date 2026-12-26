@@ -1,15 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
-import { Colors, FontSize, Spacing, Radius } from '../constants/theme';
-import { useFontFamily } from '../store/progressStore';
+import { Colors, FontFamily, FontSize, Spacing, Radius } from '../constants/theme';
 
 interface Props {
   score: number;
   level: number;
   combo: number;
   isHotStreak: boolean;
-  freezeTokens: number;
-  hintTokens: number;
 }
 
 export default function HUD({
@@ -17,66 +14,47 @@ export default function HUD({
   level,
   combo,
   isHotStreak,
-  freezeTokens,
-  hintTokens,
 }: Props) {
   const streakAnim = useRef(new Animated.Value(0)).current;
 
-  const headingMedium = useFontFamily('headingMedium');
-  const mono = useFontFamily('mono');
-  const monoBold = useFontFamily('monoBold');
+  const headingMedium = FontFamily.headingMedium;
+  const monoBold = FontFamily.monoBold;
 
   useEffect(() => {
-    let animation: Animated.CompositeAnimation;
-    if (isHotStreak) {
-      animation = Animated.spring(streakAnim, { toValue: 1, useNativeDriver: true, tension: 80, friction: 6 });
-    } else {
-      animation = Animated.timing(streakAnim, { toValue: 0, duration: 200, useNativeDriver: true });
-    }
+    const animation = isHotStreak
+      ? Animated.spring(streakAnim, { toValue: 1, useNativeDriver: true, tension: 80, friction: 6 })
+      : Animated.timing(streakAnim, { toValue: 0, duration: 200, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
-  }, [isHotStreak]);
+  }, [isHotStreak, streakAnim]);
 
-  const streakScale = streakAnim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] });
+  const streakScale = streakAnim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
 
   return (
     <View style={styles.container}>
-      {/* Compact stat strip */}
       <View style={styles.strip}>
         <View style={styles.stat}>
-          <Text style={[styles.label, { fontFamily: headingMedium }]}>Score</Text>
+          <Text style={[styles.label, { fontFamily: headingMedium }]}>SCORE</Text>
           <Text style={[styles.value, { fontFamily: monoBold }]}>{score.toLocaleString()}</Text>
         </View>
 
         <View style={styles.divider} />
 
         <View style={styles.stat}>
-          <Text style={[styles.label, { fontFamily: headingMedium }]}>Stage</Text>
+          <Text style={[styles.label, { fontFamily: headingMedium }]}>STAGE</Text>
           <Text style={[styles.value, { fontFamily: monoBold }]}>{level}</Text>
         </View>
 
         <View style={styles.divider} />
 
         <View style={styles.stat}>
-          <Text style={[styles.label, { fontFamily: headingMedium }]}>Combo</Text>
+          <Text style={[styles.label, { fontFamily: headingMedium }]}>COMBO</Text>
           <Text style={[styles.value, combo > 0 && styles.comboActive, { fontFamily: monoBold }]}>
             {combo > 0 ? `×${combo}` : '—'}
           </Text>
         </View>
-
-        <View style={styles.divider} />
-
-        <View style={styles.tokenStat}>
-          <Text style={[styles.tokenText, { fontFamily: mono }]}>
-            {freezeTokens > 0 ? `❄ ${freezeTokens}` : '❄ 0'}
-          </Text>
-          <Text style={[styles.tokenText, { fontFamily: mono }]}>
-            {hintTokens > 0 ? `? ${hintTokens}` : '? 0'}
-          </Text>
-        </View>
       </View>
 
-      {/* Hot Streak banner — only when active */}
       {isHotStreak && (
         <Animated.View style={[styles.streakBanner, { transform: [{ scale: streakScale }] }]}>
           <Text style={[styles.streakText, { fontFamily: headingMedium }]}>Streak active · ×2 score</Text>
@@ -88,8 +66,7 @@ export default function HUD({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
     gap: Spacing.xs,
   },
   strip: {
@@ -97,51 +74,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.bgCard,
     borderRadius: Radius.md,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
+    paddingVertical: 5,
+    paddingHorizontal: Spacing.sm,
     borderWidth: 1,
     borderColor: Colors.bgBorder,
   },
   stat: {
     flex: 1,
-    alignItems: 'center',
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    gap: 5,
   },
   label: {
     color: Colors.muted,
-    fontSize: FontSize.xs,
-    letterSpacing: 0.5,
+    fontSize: 10,
+    letterSpacing: 0.7,
   },
   value: {
     color: Colors.white,
-    fontSize: FontSize.lg,
-    marginTop: 1,
+    fontSize: FontSize.md,
   },
   comboActive: {
     color: Colors.streak,
   },
   divider: {
     width: 1,
-    height: 24,
+    height: 16,
     backgroundColor: Colors.bgBorder,
-  },
-  tokenStat: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 1,
-  },
-  tokenText: {
-    color: Colors.muted,
-    fontSize: FontSize.xs,
   },
   streakBanner: {
     backgroundColor: Colors.streak,
     borderRadius: Radius.sm,
-    paddingVertical: Spacing.xs + 2,
+    paddingVertical: 3,
     alignItems: 'center',
   },
   streakText: {
     color: Colors.bg,
-    fontSize: FontSize.sm,
+    fontSize: FontSize.xs,
     letterSpacing: 0.3,
   },
 });

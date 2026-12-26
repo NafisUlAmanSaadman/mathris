@@ -5,235 +5,259 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   Switch,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useGameStore } from '../store/gameStore';
-import { useProgressStore, useFontFamily } from '../store/progressStore';
-import { Colors, colorWithOpacity, FontSize, Spacing, Radius } from '../constants/theme';
-import type { Difficulty } from '../constants/config';
-import { DIFFICULTY_LABELS } from '../constants/config';
+import { useProgressStore } from '../store/progressStore';
+import { Colors, colorWithOpacity, FontFamily, FontSize, Spacing, Radius } from '../constants/theme';
+import { CATEGORIES, CATEGORY_LABELS, DIFFICULTIES, DIFFICULTY_LABELS, type Category, type Difficulty } from '../constants/config';
 import MenuSkiaRain from '../components/MenuSkiaRain';
-import { triggerImpactHaptic } from '../utils/haptics';
+import { DashboardIcon, GearIcon, InfoIcon, PracticeIcon, TrophyIcon } from '../components/Icons';
+import { triggerHaptic } from '../utils/haptics';
 
-const DIFFICULTY_DESC: Record<Difficulty, string> = {
-  easy: 'Arithmetic: + − × ÷',
-  medium: 'Algebra: Solve for X',
-  hard: 'Systems: Find X and Y',
+const CATEGORY_SUBTITLES: Record<Category, string> = {
+  arithmetic: '+  −  ×  ÷',
+  algebra: 'One-variable equations, e.g. 2X − 3 = 7',
+  systems: 'Two-equation systems, e.g. 5X + 3Y = 13',
 };
+
+const TITLE_LETTERS = [
+  { char: 'M', color: Colors.brickO },
+  { char: 'A', color: Colors.brickI },
+  { char: 'T', color: Colors.brickS },
+  { char: 'H', color: Colors.primary },
+  { char: 'R', color: Colors.brickL },
+  { char: 'I', color: Colors.brickJ },
+  { char: 'S', color: Colors.brickT },
+];
 
 export default function MenuScreen() {
   const router = useRouter();
-  const setDifficulty = useGameStore(s => s.setDifficulty);
+  const setMode = useGameStore(s => s.setMode);
   const resetGame = useGameStore(s => s.resetGame);
-  const [selected, setSelected] = useState<Difficulty>('easy');
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Progress store state & settings
   const {
     xp,
     level,
     totalGames,
-    dyslexiaFontEnabled,
+    selectedCategory,
+    categoryDifficulties,
     adaptiveModeEnabled,
     hapticsEnabled,
-    toggleDyslexiaFont,
     toggleAdaptiveMode,
     toggleHaptics,
+    selectCategory,
+    selectCategoryDifficulty,
   } = useProgressStore();
 
-  // Dynamic Typography
-  const headingFont = useFontFamily('heading');
-  const headingMediumFont = useFontFamily('headingMedium');
-  const bodyFont = useFontFamily('body');
-  const monoBoldFont = useFontFamily('monoBold');
+  const headingFont = FontFamily.heading;
+  const headingMediumFont = FontFamily.headingMedium;
+  const bodyFont = FontFamily.body;
+  const monoBoldFont = FontFamily.monoBold;
 
   const handlePlay = () => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     resetGame();
-    setDifficulty(selected);
+    setMode(selectedCategory, categoryDifficulties[selectedCategory]);
     router.push('/game');
   };
 
-  const handleSelectDifficulty = (d: Difficulty) => {
-    triggerImpactHaptic();
-    setSelected(d);
+  const handleSelectCategory = (category: Category) => {
+    triggerHaptic('impact');
+    void selectCategory(category);
+  };
+
+  const handleSelectDifficulty = (category: Category, difficulty: Difficulty) => {
+    triggerHaptic('impact');
+    void selectCategoryDifficulty(category, difficulty);
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       {/* 60fps Skia Rain in background */}
       <MenuSkiaRain />
 
-      {/* Scattered background math symbols */}
+      {/* Subtle background math symbols */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Text style={[styles.bgSymbol, { top: '10%', left: '8%', fontSize: 24, fontFamily: monoBoldFont }]}>x² + y²</Text>
-        <Text style={[styles.bgSymbol, { top: '18%', right: '12%', fontSize: 28, fontFamily: monoBoldFont }]}>π</Text>
-        <Text style={[styles.bgSymbol, { top: '38%', left: '15%', fontSize: 22, fontFamily: monoBoldFont }]}>Σ</Text>
-        <Text style={[styles.bgSymbol, { top: '55%', right: '8%', fontSize: 26, fontFamily: monoBoldFont }]}>√π</Text>
-        <Text style={[styles.bgSymbol, { top: '78%', left: '10%', fontSize: 24, fontFamily: monoBoldFont }]}>÷</Text>
-        <Text style={[styles.bgSymbol, { top: '88%', right: '15%', fontSize: 22, fontFamily: monoBoldFont }]}>+</Text>
+        <Text style={[styles.bgSymbol, { top: '12%', left: '7%', fontSize: 22, fontFamily: monoBoldFont }]}>x² + y²</Text>
+        <Text style={[styles.bgSymbol, { top: '20%', right: '10%', fontSize: 26, fontFamily: monoBoldFont }]}>π</Text>
+        <Text style={[styles.bgSymbol, { top: '52%', right: '8%', fontSize: 24, fontFamily: monoBoldFont }]}>Σ</Text>
+        <Text style={[styles.bgSymbol, { top: '80%', left: '9%', fontSize: 22, fontFamily: monoBoldFont }]}>÷</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Shield Badge Container */}
-        <View style={styles.badgeContainer}>
-          <View style={styles.badgeBorder}>
-            <View style={styles.badgeContent}>
-              {/* Floating Tetris Blocks inside the Badge */}
-              <View style={styles.floatingBlocks}>
-                {/* L Block (orange) */}
-                <View style={[styles.block, { backgroundColor: Colors.brickL, top: 12, left: 30 }]}>
-                  <Text style={[styles.blockText, { fontFamily: monoBoldFont }]}>3+2</Text>
-                </View>
-                
-                {/* J Block (blue) */}
-                <View style={[styles.block, { backgroundColor: Colors.brickJ, top: 48, left: 105 }]}>
-                  <Text style={[styles.blockText, { fontFamily: monoBoldFont }]}>5×4</Text>
-                </View>
-
-                {/* S Block (green) */}
-                <View style={[styles.block, { backgroundColor: Colors.brickS, top: 22, left: 180 }]}>
-                  <Text style={[styles.blockText, { fontFamily: monoBoldFont }]}>10-6</Text>
-                </View>
-              </View>
-
-              {/* Colorful Title "MATHRIS" */}
-              <View style={styles.titleContainer}>
-                {[
-                  { char: 'M', color: Colors.brickO },
-                  { char: 'A', color: Colors.brickI },
-                  { char: 'T', color: Colors.brickS },
-                  { char: 'H', color: Colors.primary },
-                  { char: 'R', color: Colors.brickL },
-                  { char: 'I', color: Colors.brickJ },
-                  { char: 'S', color: Colors.brickT },
-                ].map((item, idx) => (
-                  <Text
-                    key={idx}
-                    style={[
-                      styles.titleChar,
-                      { color: item.color, fontFamily: headingFont },
-                    ]}
-                  >
-                    {item.char}
-                  </Text>
-                ))}
-              </View>
-
-              {/* Tagline Banner */}
-              <View style={styles.taglineBanner}>
-                <Text style={[styles.taglineText, { fontFamily: headingMediumFont }]}>
-                  PLAY. SOLVE. BLOCK!
-                </Text>
-              </View>
-            </View>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Compact logo + tagline header */}
+        <View style={styles.header}>
+          <View style={styles.titleContainer}>
+            {TITLE_LETTERS.map((item, idx) => (
+              <Text
+                key={idx}
+                style={[styles.titleChar, { color: item.color, fontFamily: headingFont }]}
+              >
+                {item.char}
+              </Text>
+            ))}
+          </View>
+          <View style={styles.taglineBanner}>
+            <Text style={[styles.taglineText, { fontFamily: headingMediumFont }]}>
+              PLAY. SOLVE. BLOCK!
+            </Text>
           </View>
         </View>
 
-        {/* Stats Strip */}
-        <View style={styles.statsStrip}>
-          <Text style={[styles.statsText, { fontFamily: bodyFont }]}>
-            Level <Text style={{ fontFamily: monoBoldFont, color: Colors.primary }}>{level}</Text>   ·   
-            <Text style={{ fontFamily: monoBoldFont, color: Colors.primary }}>{xp.toLocaleString()}</Text> XP   ·   
-            <Text style={{ fontFamily: monoBoldFont, color: Colors.primary }}>{totalGames}</Text> games
-          </Text>
+        {/* Three evenly spaced stat chips */}
+        <View style={styles.statsRow}>
+          <View style={styles.statChip}>
+            <Text style={[styles.statValue, { fontFamily: monoBoldFont }]}>{level}</Text>
+            <Text style={[styles.statLabel, { fontFamily: bodyFont }]}>Level</Text>
+          </View>
+          <View style={styles.statChip}>
+            <Text style={[styles.statValue, { fontFamily: monoBoldFont }]}>{xp.toLocaleString()}</Text>
+            <Text style={[styles.statLabel, { fontFamily: bodyFont }]}>XP</Text>
+          </View>
+          <View style={styles.statChip}>
+            <Text style={[styles.statValue, { fontFamily: monoBoldFont }]}>{totalGames}</Text>
+            <Text style={[styles.statLabel, { fontFamily: bodyFont }]}>
+              {totalGames === 1 ? 'game' : 'games'}
+            </Text>
+          </View>
         </View>
 
-        {/* Difficulty Segmented Control */}
-        <View style={styles.segmentedContainer}>
-          {(['easy', 'medium', 'hard'] as Difficulty[]).map(d => {
-            const isSelected = selected === d;
+        {/* Category cards — difficulty row shown only inside the selected card */}
+        <View style={styles.categoryCards}>
+          {CATEGORIES.map(category => {
+            const active = selectedCategory === category;
+            const selectedDifficulty = categoryDifficulties[category];
             return (
-              <TouchableOpacity
-                key={d}
-                style={[
-                  styles.segment,
-                  isSelected && styles.segmentActive,
-                ]}
-                onPress={() => handleSelectDifficulty(d)}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    { fontFamily: headingMediumFont },
-                    isSelected && styles.segmentTextActive,
-                  ]}
+              <View key={category} style={[styles.categoryCard, active && styles.categoryCardActive]}>
+                <TouchableOpacity
+                  style={styles.categoryHeaderRow}
+                  onPress={() => handleSelectCategory(category)}
+                  activeOpacity={0.8}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
                 >
-                  {DIFFICULTY_LABELS[d]}
-                </Text>
-              </TouchableOpacity>
+                  <View style={styles.categoryCopy}>
+                    <Text style={[styles.categoryTitle, { fontFamily: headingFont }, active && styles.categoryTitleActive]}>
+                      {CATEGORY_LABELS[category]}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.categorySubtitle,
+                        category === 'arithmetic' && styles.arithmeticSymbols,
+                        active && styles.categorySubtitleActive,
+                        { fontFamily: category === 'arithmetic' ? monoBoldFont : bodyFont },
+                      ]}
+                    >
+                      {CATEGORY_SUBTITLES[category]}
+                    </Text>
+                  </View>
+                  <View style={[styles.radioOuter, active && styles.radioOuterActive]}>
+                    {active && <View style={styles.radioInner} />}
+                  </View>
+                </TouchableOpacity>
+
+                {active && (
+                  <View style={styles.segmentedContainer}>
+                    {DIFFICULTIES.map(difficulty => {
+                      const isSelected = selectedDifficulty === difficulty;
+                      return (
+                        <TouchableOpacity
+                          key={difficulty}
+                          style={[styles.segment, isSelected && styles.segmentActive]}
+                          onPress={() => handleSelectDifficulty(category, difficulty)}
+                          activeOpacity={0.8}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected }}
+                        >
+                          <Text
+                            style={[
+                              styles.segmentText,
+                              { fontFamily: headingMediumFont },
+                              isSelected && styles.segmentTextActive,
+                            ]}
+                          >
+                            {DIFFICULTY_LABELS[difficulty]}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
             );
           })}
         </View>
-        <Text style={[styles.difficultyDescText, { fontFamily: bodyFont }]}>
-          {DIFFICULTY_DESC[selected]}
-        </Text>
 
-        {/* Play Button */}
+        {/* Primary Play CTA */}
         <TouchableOpacity style={styles.playButton} onPress={handlePlay} activeOpacity={0.85}>
           <Text style={[styles.playButtonText, { fontFamily: headingFont }]}>Play</Text>
         </TouchableOpacity>
 
-        {/* Secondary text-link buttons */}
-        <View style={styles.secondaryRow}>
+        {/* Outlined action bar with icons */}
+        <View style={styles.actionBar}>
           <TouchableOpacity
+            style={styles.actionBtn}
             onPress={() => {
-              triggerImpactHaptic();
+              triggerHaptic('impact');
               router.push('/dashboard');
             }}
+            activeOpacity={0.8}
           >
-            <Text style={[styles.secondaryLinkText, { fontFamily: headingMediumFont }]}>Dashboard</Text>
+            <DashboardIcon size={20} color={Colors.primaryLight} />
+            <Text style={[styles.actionBtnText, { fontFamily: headingMediumFont }]}>Dashboard</Text>
           </TouchableOpacity>
+
           <TouchableOpacity
+            style={styles.actionBtn}
             onPress={() => {
-              triggerImpactHaptic();
+              triggerHaptic('impact');
               router.push('/topic-select');
             }}
+            activeOpacity={0.8}
           >
-            <Text style={[styles.secondaryLinkText, { fontFamily: headingMediumFont }]}>Practice</Text>
+            <PracticeIcon size={20} color={Colors.brickI} />
+            <Text style={[styles.actionBtnText, { fontFamily: headingMediumFont }]}>Practice</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.actionBtn, settingsOpen && styles.actionBtnActive]}
+            onPress={() => {
+              triggerHaptic('impact');
+              setSettingsOpen(!settingsOpen);
+            }}
+            activeOpacity={0.8}
+          >
+            <GearIcon size={20} color={settingsOpen ? Colors.primary : Colors.offWhite} />
+            <Text style={[styles.actionBtnText, settingsOpen && styles.actionBtnTextActive, { fontFamily: headingMediumFont }]} numberOfLines={1}>
+              Settings
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => {
+              triggerHaptic('impact');
+              router.push('/credits');
+            }}
+            activeOpacity={0.8}
+          >
+            <InfoIcon size={20} color={Colors.brickO} />
+            <Text style={[styles.actionBtnText, { fontFamily: headingMediumFont }]} numberOfLines={1}>
+              Credits
+            </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Settings Toggle Header */}
-        <TouchableOpacity
-          style={styles.settingsHeader}
-          onPress={() => {
-            triggerImpactHaptic();
-            setSettingsOpen(!settingsOpen);
-          }}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.sectionTitle, { fontFamily: headingMediumFont }]}>
-            {settingsOpen ? '▼ Settings' : '▶ Settings'}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Expandable Settings */}
+        {/* Expandable Settings panel */}
         {settingsOpen && (
           <View style={styles.settingsBox}>
-            {/* Dyslexia Font Toggle */}
-            <View style={styles.settingRow}>
-              <View style={styles.settingTextContainer}>
-                <Text style={[styles.settingName, { fontFamily: headingMediumFont }]}>OpenDyslexic font</Text>
-                <Text style={[styles.settingDesc, { fontFamily: bodyFont }]}>Use high-readability typeface</Text>
-              </View>
-              <Switch
-                value={dyslexiaFontEnabled}
-                onValueChange={() => {
-                  triggerImpactHaptic();
-                  toggleDyslexiaFont();
-                }}
-                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.4) }}
-                thumbColor={dyslexiaFontEnabled ? Colors.primary : Colors.muted}
-              />
-            </View>
-
-            <View style={styles.divider} />
-
-            {/* Haptics Toggle */}
             <View style={styles.settingRow}>
               <View style={styles.settingTextContainer}>
                 <Text style={[styles.settingName, { fontFamily: headingMediumFont }]}>Haptic feedback</Text>
@@ -242,17 +266,16 @@ export default function MenuScreen() {
               <Switch
                 value={hapticsEnabled}
                 onValueChange={() => {
-                  triggerImpactHaptic();
+                  triggerHaptic('impact');
                   toggleHaptics();
                 }}
-                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.4) }}
+                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.45) }}
                 thumbColor={hapticsEnabled ? Colors.primary : Colors.muted}
               />
             </View>
 
             <View style={styles.divider} />
 
-            {/* Adaptive ML Mode Toggle */}
             <View style={styles.settingRow}>
               <View style={styles.settingTextContainer}>
                 <Text style={[styles.settingName, { fontFamily: headingMediumFont }]}>Adaptive difficulty</Text>
@@ -261,22 +284,41 @@ export default function MenuScreen() {
               <Switch
                 value={adaptiveModeEnabled}
                 onValueChange={() => {
-                  triggerImpactHaptic();
+                  triggerHaptic('impact');
                   toggleAdaptiveMode();
                 }}
-                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.4) }}
+                trackColor={{ false: Colors.bgSurface, true: colorWithOpacity(Colors.primary, 0.45) }}
                 thumbColor={adaptiveModeEnabled ? Colors.primary : Colors.muted}
               />
             </View>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.settingsDestination}
+              onPress={() => {
+                triggerHaptic('impact');
+                router.push('/high-scores');
+              }}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <TrophyIcon size={20} color={Colors.streak} />
+              <View style={styles.settingTextContainer}>
+                <Text style={[styles.settingName, { fontFamily: headingMediumFont }]}>My High Scores</Text>
+                <Text style={[styles.settingDesc, { fontFamily: bodyFont }]}>View your personal bests</Text>
+              </View>
+              <Text style={[styles.settingsDestinationChevron, { fontFamily: monoBoldFont }]}>›</Text>
+            </TouchableOpacity>
           </View>
         )}
 
-        {/* How it works */}
-        <View style={styles.principlesContainer}>
+        {/* Brief bottom instruction with safe breathing room */}
+        <View style={styles.howToCard}>
+          <Text style={[styles.howToTitle, { fontFamily: headingMediumFont }]}>How to play</Text>
           <Text style={[styles.principlesText, { fontFamily: bodyFont }]}>
-            Solve the equation on each falling brick to lock it.{'\n'}
-            Correct answers clear rows and score points.{'\n'}
-            Earn freeze and hint power-ups as you level up.
+            Solve the equation before the brick lands — correct answers clear it right away.
+            Use Freeze to pause or Hint for steps.
           </Text>
         </View>
       </ScrollView>
@@ -287,178 +329,207 @@ export default function MenuScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.bg },
   container: {
-    padding: Spacing.xl,
-    paddingBottom: Spacing.xxxl,
-    gap: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.lg,
   },
   bgSymbol: {
     position: 'absolute',
     color: Colors.bgBorder,
-    opacity: 0.15,
+    opacity: 0.16,
   },
-  badgeContainer: {
+  header: {
     alignItems: 'center',
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.md,
-  },
-  badgeBorder: {
-    borderWidth: 3,
-    borderColor: Colors.primary,
-    borderRadius: Radius.xl,
-    padding: 6,
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 15,
-    elevation: 8,
-  },
-  badgeContent: {
-    backgroundColor: Colors.bgCard,
-    borderRadius: Radius.lg,
-    paddingHorizontal: Spacing.xl,
-    paddingTop: 100, // Make room for floating blocks
-    paddingBottom: Spacing.xl,
-    alignItems: 'center',
-    width: 280,
-    height: 250,
-    justifyContent: 'flex-end',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  floatingBlocks: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 120,
-  },
-  block: {
-    position: 'absolute',
-    width: 60,
-    height: 30,
-    borderRadius: Radius.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colorWithOpacity(Colors.white, 0.3),
-    // Soft drop shadow on blocks
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  blockText: {
-    color: Colors.bg,
-    fontSize: FontSize.xs,
+    gap: Spacing.xs,
+    paddingTop: Spacing.xs,
   },
   titleContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.md,
   },
   titleChar: {
-    fontSize: 34,
-    letterSpacing: 2,
-    fontWeight: 'bold',
-    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    fontSize: 36,
+    letterSpacing: 3,
+    textShadowColor: 'rgba(0, 0, 0, 0.7)',
     textShadowOffset: { width: 2, height: 2 },
     textShadowRadius: 3,
   },
   taglineBanner: {
     backgroundColor: Colors.bgCard,
     borderRadius: Radius.full,
-    paddingVertical: Spacing.xs,
+    paddingVertical: 4,
     paddingHorizontal: Spacing.md,
     borderWidth: 1,
     borderColor: Colors.primary,
   },
   taglineText: {
     color: Colors.primaryLight,
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 1.5,
-    textAlign: 'center',
   },
-  statsStrip: {
-    alignItems: 'center',
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderTopWidth: 1,
+  statsRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  statChip: {
+    flex: 1,
+    backgroundColor: Colors.bgCard,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.bgBorder,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
+    alignItems: 'center',
+    gap: 2,
   },
-  statsText: {
+  statValue: {
+    color: Colors.primary,
+    fontSize: FontSize.lg,
+  },
+  statLabel: {
+    color: Colors.offWhite,
+    fontSize: FontSize.xs,
+    letterSpacing: 0.5,
+  },
+  categoryCards: {
+    gap: Spacing.sm,
+  },
+  categoryCard: {
+    width: '100%',
+    gap: Spacing.md,
+    backgroundColor: Colors.bgCard,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.bgBorder,
+    padding: Spacing.md,
+  },
+  categoryCardActive: {
+    borderColor: Colors.primary,
+    borderWidth: 1.5,
+    backgroundColor: colorWithOpacity(Colors.primary, 0.08),
+  },
+  categoryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  categoryCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  categoryTitle: {
     color: Colors.white,
+    fontSize: FontSize.lg,
+  },
+  categoryTitleActive: {
+    color: Colors.primaryLight,
+  },
+  categorySubtitle: {
+    color: Colors.offWhite,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
+  categorySubtitleActive: {
+    color: Colors.white,
+  },
+  arithmeticSymbols: {
     fontSize: FontSize.md,
-    letterSpacing: 1,
+    letterSpacing: 1.5,
+  },
+  radioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: Radius.full,
+    borderWidth: 2,
+    borderColor: Colors.muted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOuterActive: {
+    borderColor: Colors.primary,
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.primary,
   },
   segmentedContainer: {
     flexDirection: 'row',
-    backgroundColor: Colors.bgCard,
-    borderRadius: Radius.md,
-    padding: Spacing.xs,
-    borderWidth: 1,
-    borderColor: Colors.bgBorder,
+    gap: Spacing.xs,
   },
   segment: {
     flex: 1,
-    paddingVertical: Spacing.md,
+    minHeight: 44,
+    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: Radius.sm,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.bgSurface,
+    borderWidth: 1,
+    borderColor: '#4A5670',
   },
   segmentActive: {
     backgroundColor: Colors.primary,
+    borderColor: Colors.primaryLight,
   },
   segmentText: {
-    color: Colors.muted,
-    fontSize: FontSize.md,
+    color: Colors.white,
+    fontSize: FontSize.sm,
   },
   segmentTextActive: {
     color: Colors.bg,
   },
-  difficultyDescText: {
-    color: Colors.offWhite,
-    fontSize: FontSize.sm,
-    textAlign: 'center',
-    marginTop: -Spacing.md,
-  },
   playButton: {
     backgroundColor: Colors.primary,
     borderRadius: Radius.lg,
-    paddingVertical: Spacing.lg,
+    minHeight: 54,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   playButtonText: {
     color: Colors.bg,
     fontSize: FontSize.xl,
-    letterSpacing: 2,
+    letterSpacing: 1.5,
   },
-  secondaryRow: {
+  actionBar: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: Spacing.xs,
+    gap: Spacing.sm,
   },
-  secondaryLinkText: {
-    color: Colors.primary,
-    fontSize: FontSize.md,
-    textDecorationLine: 'underline',
+  actionBtn: {
+    flex: 1,
+    minHeight: 56,
+    backgroundColor: Colors.bgCard,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: '#4A5670',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.xs,
   },
-  settingsHeader: {
-    paddingVertical: Spacing.xs,
+  actionBtnActive: {
+    borderColor: Colors.primary,
+    backgroundColor: colorWithOpacity(Colors.primary, 0.1),
   },
-  sectionTitle: {
-    color: Colors.offWhite,
-    fontSize: FontSize.md,
-    letterSpacing: 1,
+  actionBtnText: {
+    color: Colors.white,
+    fontSize: FontSize.xs,
+    letterSpacing: 0.3,
+  },
+  actionBtnTextActive: {
+    color: Colors.primaryLight,
   },
   settingsBox: {
     backgroundColor: Colors.bgCard,
     borderRadius: Radius.lg,
-    padding: Spacing.lg,
+    padding: Spacing.md,
     borderWidth: 1,
     borderColor: Colors.bgBorder,
     gap: Spacing.md,
-    marginTop: -Spacing.md,
+    marginTop: -Spacing.xs,
   },
   settingRow: {
     flexDirection: 'row',
@@ -478,19 +549,35 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     marginTop: 2,
   },
-
   divider: {
     height: 1,
     backgroundColor: Colors.bgBorder,
   },
-  principlesContainer: {
+  settingsDestination: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: Spacing.md,
+    gap: Spacing.md,
+    minHeight: 44,
+  },
+  settingsDestinationChevron: {
+    color: Colors.offWhite,
+    fontSize: FontSize.xl,
+  },
+  howToCard: {
+    backgroundColor: Colors.bgCard,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.bgBorder,
+    padding: Spacing.md,
+    gap: 4,
+  },
+  howToTitle: {
+    color: Colors.white,
+    fontSize: FontSize.sm,
   },
   principlesText: {
-    color: Colors.muted,
-    fontSize: FontSize.sm,
-    lineHeight: 22,
-    textAlign: 'center',
+    color: Colors.offWhite,
+    fontSize: FontSize.xs,
+    lineHeight: 18,
   },
 });

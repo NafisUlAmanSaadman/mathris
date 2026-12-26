@@ -1,244 +1,390 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   useWindowDimensions,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { BarChart, LineChart } from 'react-native-chart-kit';
-import { useProgressStore, useFontFamily } from '../store/progressStore';
+import { useProgressStore } from '../store/progressStore';
+import { useGameStore } from '../store/gameStore';
 import type { SessionRecord } from '../data/repository';
-import { Colors, colorWithOpacity, FontSize, Spacing, Radius } from '../constants/theme';
-import { trainMathMastery } from '../engine/mlModel';
-import { triggerImpactHaptic } from '../utils/haptics';
+import { Colors, colorWithOpacity, FontFamily, FontSize, Spacing, Radius } from '../constants/theme';
+import {
+  CATEGORY_LABELS,
+  type Category,
+  type Difficulty,
+  type EquationTopic,
+} from '../constants/config';
+import { BackChevronIcon } from '../components/Icons';
+import { triggerHaptic } from '../utils/haptics';
 
-const CHART_CONFIG = {
+interface TopicConfig {
+  topic: EquationTopic;
+  label: string;
+  shortLabel: string;
+  category: Category;
+  difficulty: Difficulty;
+}
+
+const TOPICS: TopicConfig[] = [
+  { topic: 'addition', label: 'Addition', shortLabel: 'Add', category: 'arithmetic', difficulty: 'easy' },
+  { topic: 'subtraction', label: 'Subtraction', shortLabel: 'Sub', category: 'arithmetic', difficulty: 'easy' },
+  { topic: 'multiplication', label: 'Multiplication', shortLabel: 'Mul', category: 'arithmetic', difficulty: 'medium' },
+  { topic: 'division', label: 'Division', shortLabel: 'Div', category: 'arithmetic', difficulty: 'medium' },
+  { topic: 'algebra-one-step', label: 'One-Step Algebra', shortLabel: 'Alg 1', category: 'algebra', difficulty: 'easy' },
+  { topic: 'algebra-two-step', label: 'Two-Step Algebra', shortLabel: 'Alg 2', category: 'algebra', difficulty: 'medium' },
+  { topic: 'algebra-rational', label: 'Rational Equations', shortLabel: 'Rat', category: 'algebra', difficulty: 'hard' },
+  { topic: 'systems-integer', label: 'Integer Systems', shortLabel: 'Sys', category: 'systems', difficulty: 'easy' },
+  { topic: 'systems-decimal', label: 'Decimal Systems', shortLabel: 'Sys .5', category: 'systems', difficulty: 'hard' },
+];
+
+const TOPIC_MAP = new Map<string, TopicConfig>(TOPICS.map(item => [item.topic, item]));
+
+const BAR_CHART_CONFIG = {
   backgroundGradientFrom: Colors.bgCard,
   backgroundGradientTo: Colors.bgCard,
-  color: (opacity = 1) => colorWithOpacity(Colors.primary, opacity),
-  labelColor: () => Colors.muted,
+  fillShadowGradientFrom: Colors.primary,
+  fillShadowGradientFromOpacity: 1,
+  fillShadowGradientTo: Colors.primaryDark,
+  fillShadowGradientToOpacity: 1,
+  color: () => Colors.primary,
+  labelColor: () => Colors.offWhite,
   strokeWidth: 2,
-  barPercentage: 0.6,
+  barPercentage: 0.65,
   decimalPlaces: 0,
+  propsForBackgroundLines: {
+    stroke: Colors.bgBorder,
+    strokeDasharray: '',
+  },
+  propsForLabels: {
+    fontSize: 11,
+  },
+};
+
+const LINE_CHART_CONFIG = {
+  backgroundGradientFrom: Colors.bgCard,
+  backgroundGradientTo: Colors.bgCard,
+  fillShadowGradientFrom: Colors.primary,
+  fillShadowGradientFromOpacity: 0.25,
+  fillShadowGradientTo: Colors.bgCard,
+  fillShadowGradientToOpacity: 0,
+  color: (opacity = 1) => colorWithOpacity(Colors.primary, Math.max(0.75, opacity)),
+  labelColor: () => Colors.offWhite,
+  strokeWidth: 2.5,
+  decimalPlaces: 0,
+  propsForBackgroundLines: {
+    stroke: Colors.bgBorder,
+    strokeDasharray: '',
+  },
+  propsForDots: {
+    r: '4',
+    strokeWidth: '1.5',
+    stroke: Colors.primaryLight,
+  },
 };
 
 export default function DashboardScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const chartWidth = width - Spacing.xl * 2;
+  const chartWidth = Math.max(240, width - Spacing.lg * 2);
+  const [untriedOpen, setUntriedOpen] = useState(false);
 
-  // Typography for dyslexia accessibility
-  const headingFont = useFontFamily('heading');
-  const headingMediumFont = useFontFamily('headingMedium');
-  const bodyFont = useFontFamily('body');
-  const monoFont = useFontFamily('mono');
-  const monoBoldFont = useFontFamily('monoBold');
+  const headingFont = FontFamily.heading;
+  const headingMediumFont = FontFamily.headingMedium;
+  const bodyFont = FontFamily.body;
+  const monoFont = FontFamily.mono;
+  const monoBoldFont = FontFamily.monoBold;
 
-  const { xp, level, totalGames, masteryByTopic, wrongAnswerLog, sessionHistory } =
-    useProgressStore();
+  const {
+    xp,
+    level,
+    totalGames,
+    masteryByTopic,
+    wrongAnswerLog,
+    sessionHistory,
+    selectCategoryDifficulty,
+  } = useProgressStore();
+  const { resetGame, setMode, setPracticeTopic } = useGameStore();
 
-  // Run On-Device ML Model Training on current mastery logs
-  const mlReport = useMemo(() => trainMathMastery(masteryByTopic), [masteryByTopic]);
+  // Single weighted accuracy figure across ALL attempts
+  const { totalAttempts, totalCorrect, avgAccuracy } = useMemo(() => {
+    let attempts = 0;
+    let correct = 0;
+    for (const entry of Object.values(masteryByTopic)) {
+      attempts += entry.attempts;
+      correct += entry.correct;
+    }
+    return {
+      totalAttempts: attempts,
+      totalCorrect: correct,
+      avgAccuracy: attempts > 0 ? Math.round((correct / attempts) * 100) : null,
+    };
+  }, [masteryByTopic]);
 
-  // Compute stats directly from practice history
-  const totalAttempts = useMemo(() => Object.values(masteryByTopic).reduce((sum, v) => sum + v.attempts, 0), [masteryByTopic]);
-  const totalCorrect = useMemo(() => Object.values(masteryByTopic).reduce((sum, v) => sum + v.correct, 0), [masteryByTopic]);
-  const avgAccuracy = useMemo(() => totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0, [totalAttempts, totalCorrect]);
+  // Split topics into tried (sorted lowest accuracy first) and untried
+  const { triedTopics, untriedTopics } = useMemo(() => {
+    const tried: Array<TopicConfig & { attempts: number; correct: number; accuracy: number }> = [];
+    const untried: TopicConfig[] = [];
 
-  // Build accuracy by topic data
-  const topicEntries = Object.entries(masteryByTopic).slice(0, 6);
-  const topicLabels = topicEntries.map(([k]) =>
-    k.replace('algebra-', 'alg-').replace('systems-', 'sys-').replace('addition', 'add').replace('subtraction', 'sub').replace('multiplication', 'mul').replace('division', 'div')
-  );
-  const topicAccuracies = topicEntries.map(([, v]) =>
-    v.attempts > 0 ? Math.round((v.correct / v.attempts) * 100) : 0,
+    for (const config of TOPICS) {
+      const stats = masteryByTopic[config.topic];
+      if (stats && stats.attempts > 0) {
+        tried.push({
+          ...config,
+          attempts: stats.attempts,
+          correct: stats.correct,
+          accuracy: Math.round((stats.correct / stats.attempts) * 100),
+        });
+      } else {
+        untried.push(config);
+      }
+    }
+
+    // Weakest accuracy first so kids/parents immediately see what to practice
+    tried.sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts);
+    return { triedTopics: tried, untriedTopics: untried };
+  }, [masteryByTopic]);
+
+  // Bar chart uses solid bars for tried topics (up to 6) with clear short labels
+  const chartTopics = useMemo(
+    () =>
+      Object.entries(masteryByTopic)
+        .filter(([, stats]) => stats.attempts > 0)
+        .slice(0, 6)
+        .map(([topic, stats]) => ({
+          label: TOPIC_MAP.get(topic)?.shortLabel ?? topic.replace(/-/g, ' ').slice(0, 6),
+          accuracy: Math.round((stats.correct / stats.attempts) * 100),
+        })),
+    [masteryByTopic],
   );
 
   // Session history chart (last 7), newest-first from store so reverse
   const sessions: SessionRecord[] = sessionHistory.slice(0, 7).reverse();
-  const sessionScores = sessions.length > 0 ? sessions.map(s => s.score) : [0];
-  const sessionLabels = sessions.map((_, i) => `${i + 1}`);
-
-  // Weakest topics
-  const weakTopics = Object.entries(masteryByTopic)
-    .filter(([, v]) => v.attempts >= 3)
-    .map(([k, v]) => ({ topic: k, accuracy: v.correct / v.attempts }))
-    .sort((a, b) => a.accuracy - b.accuracy)
-    .slice(0, 3);
-
-  const overallAccuracy = topicEntries.length > 0
-    ? Math.round(
-        topicEntries.reduce((sum, [, v]) => sum + (v.attempts > 0 ? v.correct / v.attempts : 0), 0) /
-          topicEntries.length *
-          100,
-      )
-    : 0;
+  const sessionScores = sessions.map(s => s.score);
+  const sessionLabels = sessions.map((_, i) => `#${i + 1}`);
 
   const handleBack = () => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     router.back();
   };
 
+  const handlePracticeTopic = (config: TopicConfig) => {
+    triggerHaptic('impact');
+    resetGame();
+    setMode(config.category, config.difficulty);
+    setPracticeTopic(config.topic);
+    void selectCategoryDifficulty(config.category, config.difficulty);
+    router.push('/game');
+  };
+
+  const getAccuracyColor = (accuracy: number) => {
+    if (accuracy >= 80) return Colors.easy;
+    if (accuracy >= 50) return Colors.medium;
+    return Colors.hard;
+  };
+
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-          <Text style={styles.backBtnText}>←</Text>
+        <TouchableOpacity
+          onPress={handleBack}
+          style={styles.backBtn}
+          accessibilityLabel="Go back"
+          activeOpacity={0.75}
+        >
+          <BackChevronIcon size={22} color={Colors.offWhite} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { fontFamily: headingFont }]}>Dashboard</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {/* Overview cards */}
-        <View style={styles.overviewRow}>
-          {[
-            { label: 'Level', value: `${level}` },
-            { label: 'Total XP', value: xp.toLocaleString() },
-            { label: 'Games Played', value: `${totalGames}` },
-            { label: 'Avg Accuracy', value: `${overallAccuracy}%` },
-          ].map(({ label, value }) => (
-            <View key={label} style={styles.overviewCard}>
-              <Text style={[styles.overviewValue, { fontFamily: headingFont }]}>{value}</Text>
-              <Text style={[styles.overviewLabel, { fontFamily: bodyFont }]}>{label}</Text>
+        {/* Single row of summary cards — one source of truth for Accuracy */}
+        <View style={styles.summaryBlock}>
+          <View style={styles.overviewRow}>
+            <View style={styles.overviewCard}>
+              <Text style={[styles.overviewValue, { fontFamily: monoBoldFont }]}>{level}</Text>
+              <Text style={[styles.overviewLabel, { fontFamily: bodyFont }]}>Level</Text>
             </View>
-          ))}
+            <View style={styles.overviewCard}>
+              <Text style={[styles.overviewValue, { fontFamily: monoBoldFont }]}>{xp.toLocaleString()}</Text>
+              <Text style={[styles.overviewLabel, { fontFamily: bodyFont }]}>XP</Text>
+            </View>
+            <View style={styles.overviewCard}>
+              <Text style={[styles.overviewValue, { fontFamily: monoBoldFont }]}>{totalGames}</Text>
+              <Text style={[styles.overviewLabel, { fontFamily: bodyFont }]}>Finished</Text>
+            </View>
+            <View style={styles.overviewCard}>
+              <Text style={[styles.overviewValue, { fontFamily: monoBoldFont }]}>
+                {avgAccuracy !== null ? `${avgAccuracy}%` : '—'}
+              </Text>
+              <Text style={[styles.overviewLabel, { fontFamily: bodyFont }]}>Accuracy</Text>
+            </View>
+          </View>
+          <Text style={[styles.summaryNote, { fontFamily: bodyFont }]}>
+            {totalAttempts > 0
+              ? `${totalCorrect} of ${totalAttempts} answers right · Finished counts completed runs only (answers & XP save live).`
+              : 'Play or practice a round to start tracking accuracy.'}
+          </Text>
         </View>
 
-        {/* Historical Stats & Struggle Rates */}
-        <View style={styles.mlSection}>
-          <Text style={[styles.sectionTitle, { fontFamily: headingFont }]}>Learning Profile</Text>
-          <View style={styles.mlInfoBox}>
-            <View style={styles.mlMetricsRow}>
-              <View style={styles.mlMetricMini}>
-                <Text style={[styles.mlMetricLabel, { fontFamily: bodyFont }]}>Total Attempts</Text>
-                <Text style={[styles.mlMetricValue, { fontFamily: monoBoldFont }]}>{totalAttempts}</Text>
-              </View>
-              <View style={styles.mlMetricMini}>
-                <Text style={[styles.mlMetricLabel, { fontFamily: bodyFont }]}>Correct Answers</Text>
-                <Text style={[styles.mlMetricValue, { fontFamily: monoBoldFont }]}>{totalCorrect}</Text>
-              </View>
-              <View style={styles.mlMetricMini}>
-                <Text style={[styles.mlMetricLabel, { fontFamily: bodyFont }]}>Avg Accuracy</Text>
-                <Text style={[styles.mlMetricValue, { fontFamily: monoBoldFont }]}>{avgAccuracy}%</Text>
-              </View>
-            </View>
-            <Text style={[styles.mlDescription, { fontFamily: bodyFont }]}>
-              Your historical struggle rates per math topic, calculated directly from your practice answers.
-            </Text>
-          </View>
+        {/* Where you need practice — flat layout, positive accuracy bars + Practice CTA */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { fontFamily: headingFont }]}>Where you need practice</Text>
 
-          {/* Predictions list */}
-          <Text style={[styles.sectionSubtitle, { fontFamily: headingMediumFont }]}>Predicted Struggle Rates</Text>
-          <View style={styles.predictionsList}>
-            {mlReport.predictions.map(pred => {
-              const errorPct = Math.round(pred.predictedErrorRate * 100);
-              return (
-                <View key={pred.topic} style={styles.predictRow}>
-                  <Text style={[styles.predictTopic, { fontFamily: bodyFont }]}>
-                    {pred.topic.replace(/-/g, ' ')}
-                  </Text>
-                  <View style={styles.predictBarWrapper}>
-                    <View style={styles.predictBarBackground}>
-                      <View
-                        style={[
-                          styles.predictBarFill,
-                          {
-                            width: `${errorPct}%`,
-                            backgroundColor:
-                              errorPct > 60 ? Colors.hard : errorPct > 30 ? Colors.medium : Colors.easy,
-                          },
-                        ]}
-                      />
+          {triedTopics.length > 0 ? (
+            <View style={styles.topicList}>
+              {triedTopics.map(item => {
+                const isWeak = item.accuracy < 80;
+                const barColor = getAccuracyColor(item.accuracy);
+                return (
+                  <View key={item.topic} style={styles.topicRow}>
+                    <View style={styles.topicMain}>
+                      <View style={styles.topicTopLine}>
+                        <Text style={[styles.topicName, { fontFamily: headingMediumFont }]}>
+                          {item.label}
+                        </Text>
+                        <Text style={[styles.topicScore, { color: barColor, fontFamily: monoBoldFont }]}>
+                          {item.accuracy}%
+                        </Text>
+                      </View>
+                      <View style={styles.barTrack}>
+                        <View
+                          style={[
+                            styles.barFill,
+                            { width: `${item.accuracy}%`, backgroundColor: barColor },
+                          ]}
+                        />
+                      </View>
+                      <Text style={[styles.topicMeta, { fontFamily: bodyFont }]}>
+                        {item.correct} of {item.attempts} right
+                      </Text>
                     </View>
+
+                    {isWeak && (
+                      <TouchableOpacity
+                        style={styles.practiceBtn}
+                        onPress={() => handlePracticeTopic(item)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.practiceBtnText, { fontFamily: headingMediumFont }]}>
+                          Practice
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
-                  <Text style={[styles.predictValue, { fontFamily: monoBoldFont }]}>{errorPct}%</Text>
+                );
+              })}
+            </View>
+          ) : (
+            <Text style={[styles.emptyInline, { fontFamily: bodyFont }]}>
+              No topics tried yet. Start a game or pick one below to practice!
+            </Text>
+          )}
+
+          {/* Collapsed group for untried topics — never shown as 0% */}
+          {untriedTopics.length > 0 && (
+            <View style={styles.untriedSection}>
+              <TouchableOpacity
+                style={styles.untriedToggle}
+                onPress={() => {
+                  triggerHaptic('impact');
+                  setUntriedOpen(open => !open);
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.untriedToggleText, { fontFamily: headingMediumFont }]}>
+                  {untriedOpen ? '▾' : '▸'} Not tried yet ({untriedTopics.length})
+                </Text>
+              </TouchableOpacity>
+
+              {untriedOpen && (
+                <View style={styles.untriedList}>
+                  {untriedTopics.map(item => (
+                    <View key={item.topic} style={styles.untriedRow}>
+                      <View style={styles.untriedCopy}>
+                        <Text style={[styles.untriedName, { fontFamily: bodyFont }]}>{item.label}</Text>
+                        <Text style={[styles.untriedStatus, { fontFamily: bodyFont }]}>Not tried yet</Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.practiceBtn}
+                        onPress={() => handlePracticeTopic(item)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.practiceBtnText, { fontFamily: headingMediumFont }]}>
+                          Practice
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
                 </View>
-              );
-            })}
-          </View>
+              )}
+            </View>
+          )}
         </View>
 
-        {/* Accuracy by topic */}
-        {topicLabels.length > 0 && (
-          <View style={styles.chartSection}>
+        {/* Solid BarChart for tried topics */}
+        {chartTopics.length > 0 && (
+          <View style={styles.section}>
             <Text style={[styles.sectionTitle, { fontFamily: headingFont }]}>Accuracy by Topic</Text>
             <BarChart
-              data={{ labels: topicLabels, datasets: [{ data: topicAccuracies }] }}
+              data={{
+                labels: chartTopics.map(t => t.label),
+                datasets: [{ data: chartTopics.map(t => t.accuracy) }],
+              }}
               width={chartWidth}
-              height={200}
-              chartConfig={CHART_CONFIG}
+              height={210}
+              chartConfig={BAR_CHART_CONFIG}
               style={styles.chart}
               fromZero
               yAxisSuffix="%"
               yAxisLabel=""
               showValuesOnTopOfBars
+              segments={4}
             />
           </View>
         )}
 
         {/* Score history */}
         {sessionScores.length > 1 && (
-          <View style={styles.chartSection}>
+          <View style={styles.section}>
             <Text style={[styles.sectionTitle, { fontFamily: headingFont }]}>Recent Scores</Text>
             <LineChart
               data={{ labels: sessionLabels, datasets: [{ data: sessionScores }] }}
               width={chartWidth}
               height={180}
-              chartConfig={CHART_CONFIG}
+              chartConfig={LINE_CHART_CONFIG}
               style={styles.chart}
               bezier
+              fromZero
             />
-          </View>
-        )}
-
-        {/* Weakest topics */}
-        {weakTopics.length > 0 && (
-          <View style={styles.weakSection}>
-            <Text style={[styles.sectionTitle, { fontFamily: headingFont }]}>Needs Practice</Text>
-            {weakTopics.map(({ topic, accuracy }) => (
-              <View key={topic} style={styles.weakCard}>
-                <Text style={[styles.weakTopic, { fontFamily: bodyFont }]}>{topic.replace(/-/g, ' ')}</Text>
-                <View style={styles.weakBar}>
-                  <View
-                    style={[
-                      styles.weakBarFill,
-                      {
-                        width: `${Math.round(accuracy * 100)}%`,
-                        backgroundColor:
-                          accuracy > 0.7 ? Colors.easy : accuracy > 0.4 ? Colors.medium : Colors.hard,
-                      },
-                    ]}
-                  />
-                </View>
-                <Text style={[styles.weakPct, { fontFamily: monoBoldFont }]}>{Math.round(accuracy * 100)}%</Text>
-              </View>
-            ))}
           </View>
         )}
 
         {/* Wrong answer history */}
         {wrongAnswerLog.length > 0 && (
-          <View style={styles.wrongSection}>
-            <Text style={[styles.sectionTitle, { fontFamily: headingFont }]}>Wrong Answer History</Text>
-            {wrongAnswerLog.slice(0, 10).map((entry, i) => (
-              <View key={i} style={styles.wrongRow}>
-                <Text style={[styles.wrongEq, { fontFamily: monoFont }]}>{entry.equation}</Text>
-                <Text style={[styles.wrongCorrect, { fontFamily: monoBoldFont }]}>{entry.correctAnswer}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {totalGames === 0 && (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>🎮</Text>
-            <Text style={[styles.emptyTitle, { fontFamily: headingFont }]}>No data yet</Text>
-            <Text style={[styles.emptySubtitle, { fontFamily: bodyFont }]}>Play a game to see your progress here!</Text>
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { fontFamily: headingFont }]}>Recent Mistakes</Text>
+            <View style={styles.wrongList}>
+              {wrongAnswerLog.slice(0, 10).map((entry, i) => (
+                <View key={entry.id ?? i} style={styles.wrongRow}>
+                  <View style={styles.wrongEquationBlock}>
+                    <Text style={[styles.wrongMeta, { fontFamily: bodyFont }]}>
+                      {CATEGORY_LABELS[entry.category]}
+                    </Text>
+                    <Text style={[styles.wrongEq, { fontFamily: monoFont }]}>{entry.equation}</Text>
+                  </View>
+                  <Text style={[styles.wrongCorrect, { fontFamily: monoBoldFont }]}>
+                    {entry.correctAnswer}
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
         )}
       </ScrollView>
@@ -252,22 +398,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.sm,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.bgCard,
+    backgroundColor: Colors.bgSurface,
     borderRadius: Radius.full,
     borderWidth: 1,
     borderColor: Colors.bgBorder,
   },
-  backBtnText: {
-    color: Colors.offWhite,
-    fontSize: FontSize.lg,
-  },
+  headerSpacer: { width: 44 },
   headerTitle: {
     flex: 1,
     textAlign: 'center',
@@ -275,192 +418,195 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xl,
   },
   container: {
-    padding: Spacing.xl,
-    paddingBottom: Spacing.xxxl,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xxl,
     gap: Spacing.xl,
+  },
+  summaryBlock: {
+    gap: Spacing.sm,
   },
   overviewRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: Spacing.sm,
   },
   overviewCard: {
     flex: 1,
-    minWidth: 80,
     backgroundColor: Colors.bgCard,
     borderRadius: Radius.md,
-    padding: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xs,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: Colors.bgBorder,
+    gap: 2,
   },
   overviewValue: {
     color: Colors.white,
-    fontSize: FontSize.xl,
+    fontSize: FontSize.lg,
   },
   overviewLabel: {
     color: Colors.muted,
     fontSize: FontSize.xs,
-    marginTop: 2,
   },
-  chartSection: { gap: Spacing.sm },
+  summaryNote: {
+    color: Colors.muted,
+    fontSize: FontSize.xs,
+    lineHeight: 17,
+    paddingHorizontal: 2,
+  },
+  section: {
+    gap: Spacing.sm,
+  },
   sectionTitle: {
-    color: Colors.offWhite,
+    color: Colors.white,
     fontSize: FontSize.lg,
-    letterSpacing: 0.5,
   },
-  sectionSubtitle: {
+  topicList: {
+    backgroundColor: Colors.bgCard,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.bgBorder,
+    overflow: 'hidden',
+  },
+  topicRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.bgBorder,
+  },
+  topicMain: {
+    flex: 1,
+    gap: 5,
+  },
+  topicTopLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  topicName: {
+    color: Colors.white,
+    fontSize: FontSize.md,
+  },
+  topicScore: {
+    fontSize: FontSize.md,
+  },
+  barTrack: {
+    height: 10,
+    backgroundColor: Colors.bgSurface,
+    borderRadius: Radius.full,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: Radius.full,
+  },
+  topicMeta: {
+    color: Colors.muted,
+    fontSize: FontSize.xs,
+  },
+  practiceBtn: {
+    minHeight: 38,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: colorWithOpacity(Colors.primary, 0.14),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  practiceBtnText: {
+    color: Colors.primaryLight,
+    fontSize: FontSize.sm,
+  },
+  emptyInline: {
     color: Colors.muted,
     fontSize: FontSize.sm,
-    marginTop: Spacing.sm,
+    lineHeight: 20,
+  },
+  untriedSection: {
+    marginTop: Spacing.xs,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.bgBorder,
+    backgroundColor: Colors.bgCard,
+    overflow: 'hidden',
+  },
+  untriedToggle: {
+    minHeight: 46,
+    paddingHorizontal: Spacing.md,
+    justifyContent: 'center',
+  },
+  untriedToggleText: {
+    color: Colors.offWhite,
+    fontSize: FontSize.sm,
+  },
+  untriedList: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.bgBorder,
+  },
+  untriedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.bgBorder,
+  },
+  untriedCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  untriedName: {
+    color: Colors.white,
+    fontSize: FontSize.sm,
+  },
+  untriedStatus: {
+    color: Colors.muted,
+    fontSize: FontSize.xs,
   },
   chart: {
     borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.bgBorder,
     overflow: 'hidden',
   },
-  // ML Section Styles
-  mlSection: {
-    gap: Spacing.sm,
+  wrongList: {
     backgroundColor: Colors.bgCard,
     borderRadius: Radius.lg,
-    padding: Spacing.lg,
     borderWidth: 1,
     borderColor: Colors.bgBorder,
-  },
-  mlInfoBox: {
-    backgroundColor: Colors.bgSurface,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    gap: Spacing.sm,
-  },
-  mlMetricsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: Spacing.xs,
-  },
-  mlMetricMini: {
-    flex: 1,
-    alignItems: 'center',
-    padding: Spacing.xs,
-    backgroundColor: Colors.bgCard,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.bgBorder,
-  },
-  mlMetricLabel: {
-    color: Colors.muted,
-    fontSize: 9,
-  },
-  mlMetricValue: {
-    color: Colors.white,
-    fontSize: FontSize.sm,
-    marginTop: 2,
-  },
-  mlDescription: {
-    color: Colors.offWhite,
-    fontSize: 11,
-    lineHeight: 16,
-    opacity: 0.8,
-  },
-  predictionsList: {
-    gap: Spacing.sm,
-    marginTop: Spacing.xs,
-  },
-  predictRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-  },
-  predictTopic: {
-    width: 100,
-    color: Colors.offWhite,
-    fontSize: FontSize.xs,
-    textTransform: 'capitalize',
-  },
-  predictBarWrapper: {
-    flex: 1,
-  },
-  predictBarBackground: {
-    height: 8,
-    backgroundColor: Colors.bgSurface,
-    borderRadius: Radius.full,
     overflow: 'hidden',
   },
-  predictBarFill: {
-    height: '100%',
-    borderRadius: Radius.full,
-  },
-  predictValue: {
-    width: 32,
-    textAlign: 'right',
-    color: Colors.muted,
-    fontSize: FontSize.xs,
-  },
-  weakSection: { gap: Spacing.sm },
-  weakCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.bgCard,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    gap: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.bgBorder,
-  },
-  weakTopic: {
-    flex: 1,
-    color: Colors.offWhite,
-    fontSize: FontSize.sm,
-    textTransform: 'capitalize',
-  },
-  weakBar: {
-    flex: 1,
-    height: 8,
-    backgroundColor: Colors.bgSurface,
-    borderRadius: Radius.full,
-    overflow: 'hidden',
-  },
-  weakBarFill: {
-    height: '100%',
-    borderRadius: Radius.full,
-  },
-  weakPct: {
-    width: 36,
-    textAlign: 'right',
-    color: Colors.muted,
-    fontSize: FontSize.sm,
-  },
-  wrongSection: { gap: Spacing.sm },
   wrongRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.bgCard,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.bgBorder,
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.bgBorder,
+  },
+  wrongEquationBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  wrongMeta: {
+    color: Colors.muted,
+    fontSize: FontSize.xs,
   },
   wrongEq: {
     color: Colors.offWhite,
     fontSize: FontSize.sm,
-    flex: 1,
   },
   wrongCorrect: {
     color: Colors.success,
     fontSize: FontSize.sm,
-  },
-  emptyState: {
-    alignItems: 'center',
-    padding: Spacing.xxxl,
-    gap: Spacing.md,
-  },
-  emptyEmoji: { fontSize: 56 },
-  emptyTitle: {
-    color: Colors.white,
-    fontSize: FontSize.xl,
-  },
-  emptySubtitle: {
-    color: Colors.muted,
-    fontSize: FontSize.md,
   },
 });

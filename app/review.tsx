@@ -8,55 +8,47 @@ import {
   SafeAreaView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useProgressStore, useFontFamily } from '../store/progressStore';
+import { useProgressStore } from '../store/progressStore';
 import { useGameStore } from '../store/gameStore';
 import type { WrongAnswerEntry } from '../data/repository';
-import { Colors, FontSize, Spacing, Radius } from '../constants/theme';
-import { STARS } from '../constants/config';
-import { triggerImpactHaptic } from '../utils/haptics';
-
-function computeStars(accuracy: number): number {
-  if (accuracy >= STARS.three) return 3;
-  if (accuracy >= STARS.two) return 2;
-  return 1;
-}
+import { Colors, FontFamily, FontSize, Spacing, Radius } from '../constants/theme';
+import { CATEGORY_LABELS, DIFFICULTY_LABELS } from '../constants/config';
+import { triggerHaptic } from '../utils/haptics';
 
 export default function ReviewScreen() {
   const router = useRouter();
-  const { score, resetGame } = useGameStore();
-  const { lastSessionWrongAnswers, sessionHistory, clearWrongLog } = useProgressStore();
+  const { score, category, difficulty, resetGame } = useGameStore();
+  const { lastSessionWrongAnswers, sessionHistory, clearWrongLog, lastGameNewHighScore } = useProgressStore();
 
-  // Typography for dyslexia accessibility
-  const headingFont = useFontFamily('heading');
-  const headingMediumFont = useFontFamily('headingMedium');
-  const bodyFont = useFontFamily('body');
-  const monoFont = useFontFamily('mono');
-  const monoBoldFont = useFontFamily('monoBold');
+  const headingFont = FontFamily.heading;
+  const headingMediumFont = FontFamily.headingMedium;
+  const bodyFont = FontFamily.body;
+  const monoFont = FontFamily.mono;
+  const monoBoldFont = FontFamily.monoBold;
 
   const lastSession = sessionHistory[0];
   const accuracy = lastSession?.accuracy ?? 0;
-  const stars = computeStars(accuracy);
 
   const sessionWrong: WrongAnswerEntry[] = lastSessionWrongAnswers;
 
   const handlePlayAgain = () => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     resetGame();
     router.replace('/game');
   };
 
   const handleMenu = () => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     router.replace('/');
   };
 
   const handleClear = () => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     clearWrongLog();
   };
 
   const handleDashboard = () => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     router.push('/dashboard');
   };
 
@@ -68,6 +60,14 @@ export default function ReviewScreen() {
           <Text style={[styles.title, { fontFamily: headingMediumFont }]}>GAME OVER</Text>
           <Text style={[styles.score, { fontFamily: monoBoldFont }]}>{score.toLocaleString()}</Text>
           <Text style={[styles.scoreLabel, { fontFamily: headingMediumFont }]}>POINTS</Text>
+          <Text style={[styles.modeLabel, { fontFamily: bodyFont }]}>
+            {CATEGORY_LABELS[category]} · {DIFFICULTY_LABELS[difficulty]}
+          </Text>
+          {lastGameNewHighScore && (
+            <View style={styles.newHighScore}>
+              <Text style={[styles.newHighScoreText, { fontFamily: headingMediumFont }]}>New high score!</Text>
+            </View>
+          )}
           <Text style={[styles.accuracy, { fontFamily: bodyFont }]}>
             {Math.round(accuracy * 100)}% accuracy
           </Text>
@@ -162,6 +162,23 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     marginTop: -4,
     marginBottom: Spacing.sm,
+  },
+  modeLabel: {
+    color: Colors.muted,
+    fontSize: FontSize.sm,
+  },
+  newHighScore: {
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.bgCard,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    marginTop: Spacing.xs,
+  },
+  newHighScoreText: {
+    color: Colors.primary,
+    fontSize: FontSize.md,
   },
   accuracy: {
     color: Colors.offWhite,

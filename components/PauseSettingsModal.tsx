@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Switch, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
-import { Colors, FontSize, Radius, Spacing } from '../constants/theme';
+import { Colors, FontFamily, FontSize, Radius, Spacing } from '../constants/theme';
 import { isMuted, setMuted } from '../engine/audio';
-import { useFontFamily, useProgressStore } from '../store/progressStore';
+import { useProgressStore } from '../store/progressStore';
 
 interface Props {
   visible: boolean;
@@ -12,8 +12,8 @@ interface Props {
 }
 
 export default function PauseSettingsModal({ visible, confirmExitOnOpen = false, onResume, onExit }: Props) {
-  const headingFont = useFontFamily('headingMedium');
-  const bodyFont = useFontFamily('body');
+  const headingFont = FontFamily.headingMedium;
+  const bodyFont = FontFamily.body;
   const hapticsEnabled = useProgressStore(state => state.hapticsEnabled);
   const toggleHaptics = useProgressStore(state => state.toggleHaptics);
   const [soundEnabled, setSoundEnabled] = useState(!isMuted());

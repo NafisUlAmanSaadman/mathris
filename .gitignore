@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local Android build toolchain and cache
+/.jdk17
+/.jdk17.zip
+/.gradle-local

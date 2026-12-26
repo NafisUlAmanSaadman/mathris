@@ -1,7 +1,7 @@
 import React, { useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Animated } from 'react-native';
 import { GRID_COLS, GRID_ROWS } from '../constants/config';
-import { Colors } from '../constants/theme';
+import { Colors, colorWithOpacity } from '../constants/theme';
 import type { Grid } from '../engine/engine';
 import { getBrickCells, getGhostRow } from '../engine/engine';
 import type { FallingBrick } from '../engine/bricks';
@@ -18,24 +18,18 @@ interface Props {
   currentBrick: FallingBrick | null;
   wrongFlash: boolean;
   bursts: BurstingCell[];
+  width: number;
+  height: number;
 }
 
-function BurstCell({ size, color }: { size: number; color: string }) {
+function BurstCell({ width, height, color }: { width: number; height: number; color: string }) {
   const scale = useRef(new Animated.Value(1)).current;
   const opacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     const animation = Animated.parallel([
-      Animated.timing(scale, {
-        toValue: 1.8,
-        duration: 350,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 350,
-        useNativeDriver: true,
-      }),
+      Animated.timing(scale, { toValue: 1.8, duration: 350, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0, duration: 350, useNativeDriver: true }),
     ]);
     animation.start();
     return () => animation.stop();
@@ -44,9 +38,8 @@ function BurstCell({ size, color }: { size: number; color: string }) {
   return (
     <Animated.View
       style={{
-        position: 'absolute',
-        width: size - 2,
-        height: size - 2,
+        width: Math.max(0, width - 2),
+        height: Math.max(0, height - 2),
         borderRadius: 4,
         backgroundColor: color,
         transform: [{ scale }],
@@ -56,20 +49,27 @@ function BurstCell({ size, color }: { size: number; color: string }) {
   );
 }
 
-const BoardBackground = React.memo(function BoardBackground({ cellSize }: { cellSize: number }) {
+const BoardBackground = React.memo(function BoardBackground({
+  cellWidth,
+  cellHeight,
+}: {
+  cellWidth: number;
+  cellHeight: number;
+}) {
   return (
     <View style={styles.gridOverlay}>
       {Array.from({ length: GRID_ROWS }, (_, row) => (
-        <View key={`row-${row}`} style={styles.row}>
+        <View key={`row-${row}`} style={[styles.row, { height: cellHeight }]}>
           {Array.from({ length: GRID_COLS }, (_, col) => (
             <View
               key={`bg-${row}-${col}`}
               style={[
                 styles.cell,
                 {
-                  width: cellSize - 2,
-                  height: cellSize - 2,
+                  width: Math.max(0, cellWidth - 2),
+                  height: Math.max(0, cellHeight - 2),
                   backgroundColor: Colors.board,
+                  borderColor: Colors.boardCellBorder,
                   margin: 1,
                 },
               ]}
@@ -81,22 +81,20 @@ const BoardBackground = React.memo(function BoardBackground({ cellSize }: { cell
   );
 });
 
-function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Props) {
-  const { width, height } = useWindowDimensions();
-  
-  // Keep room for the controls and keypad on short phones.
-  const maxCellWidth = Math.floor((width * 0.84) / GRID_COLS);
-  const maxCellHeight = Math.floor((height * 0.34) / GRID_ROWS);
-  const cellSize = Math.max(9, Math.min(maxCellWidth, maxCellHeight, 32));
-  
-  const boardWidth = cellSize * GRID_COLS;
-  const boardHeight = cellSize * GRID_ROWS;
+function GameBoard({ grid, currentBrick, wrongFlash, bursts, width, height }: Props) {
+  const cellSize = Math.max(
+    0,
+    Math.min((width - 2) / GRID_COLS, (height - 2) / GRID_ROWS),
+  );
+  const boardWidth = cellSize > 0 ? cellSize * GRID_COLS + 2 : 0;
+  const boardHeight = cellSize > 0 ? cellSize * GRID_ROWS + 2 : 0;
+  const cellWidth = cellSize;
+  const cellHeight = cellSize;
 
   const ghostRow = useMemo(
     () => (currentBrick ? getGhostRow(grid, currentBrick) : null),
     [grid, currentBrick],
   );
-
   const currentCells = useMemo(
     () => (currentBrick ? getBrickCells(currentBrick) : []),
     [currentBrick],
@@ -104,103 +102,100 @@ function GameBoard({ grid, currentBrick, wrongFlash, bursts }: Props) {
 
   return (
     <View style={[styles.board, { width: boardWidth, height: boardHeight }]}>
-      <BoardBackground cellSize={cellSize} />
+      <BoardBackground cellWidth={cellWidth} cellHeight={cellHeight} />
 
       {/* Locked bricks */}
-      {grid.map((row, r) =>
-        row.map((cell, c) =>
-          cell ? (
-            <View
-              key={`locked-${r}-${c}`}
-              style={[
-                styles.brickCell,
-                {
-                  position: 'absolute',
-                  left: c * cellSize + 1,
-                  top: r * cellSize + 1,
-                  width: cellSize - 2,
-                  height: cellSize - 2,
-                  backgroundColor: cell.color,
-                },
-              ]}
-            />
-          ) : null
-        )
+      {grid.map((row, rowIndex) =>
+        row.map((cell, colIndex) => cell ? (
+          <BrickCell
+            key={`locked-${rowIndex}-${colIndex}`}
+            style={{ left: colIndex * cellWidth + 1, top: rowIndex * cellHeight + 1, width: Math.max(0, cellWidth - 2), height: Math.max(0, cellHeight - 2) }}
+            color={cell.color}
+          />
+        ) : null),
       )}
 
-      {/* Ghost brick */}
-      {currentBrick &&
-        ghostRow !== null &&
-        currentCells.map(({ row, col }) => {
-          const ghostR = ghostRow + (row - currentBrick.row);
-          return (
-            <View
-              key={`ghost-${ghostR}-${col}`}
-              style={[
-                styles.brickCell,
-                {
-                  position: 'absolute',
-                  left: col * cellSize + 1,
-                  top: ghostR * cellSize + 1,
-                  width: cellSize - 2,
-                  height: cellSize - 2,
-                  backgroundColor: currentBrick.tetromino.color,
-                  opacity: 0.2,
-                },
-              ]}
-            />
-          );
-        })}
-
-      {/* Active falling brick */}
-      {currentBrick &&
-        currentCells.map(({ row, col }) => (
+      {/* Ghost brick (landing preview with crisp outline in the block's color) */}
+      {currentBrick && ghostRow !== null && currentCells.map(({ row, col }) => {
+        const ghostCellRow = ghostRow + (row - currentBrick.row);
+        return (
           <View
-            key={`active-${row}-${col}`}
+            key={`ghost-${ghostCellRow}-${col}`}
+            pointerEvents="none"
             style={[
-              styles.brickCell,
+              styles.ghostCell,
               {
-                position: 'absolute',
-                left: col * cellSize + 1,
-                top: row * cellSize + 1,
-                width: cellSize - 2,
-                height: cellSize - 2,
-                backgroundColor: wrongFlash ? Colors.danger : currentBrick.tetromino.color,
+                left: col * cellWidth + 1,
+                top: ghostCellRow * cellHeight + 1,
+                width: Math.max(0, cellWidth - 2),
+                height: Math.max(0, cellHeight - 2),
+                borderColor: currentBrick.tetromino.color,
+                backgroundColor: colorWithOpacity(currentBrick.tetromino.color, 0.14),
               },
             ]}
           />
-        ))}
+        );
+      })}
 
-      {/* Bursting cells */}
-      {bursts.map(b => (
+      {/* Active falling brick */}
+      {currentBrick && currentCells.map(({ row, col }) => (
+        <BrickCell
+          key={`active-${row}-${col}`}
+          style={{ left: col * cellWidth + 1, top: row * cellHeight + 1, width: Math.max(0, cellWidth - 2), height: Math.max(0, cellHeight - 2) }}
+          color={wrongFlash ? Colors.danger : currentBrick.tetromino.color}
+        />
+      ))}
+
+      {/* One burst animation per cleared grid cell */}
+      {bursts.map(burst => (
         <View
-          key={b.id}
+          key={burst.id}
           style={{
             position: 'absolute',
-            left: b.col * cellSize + 1,
-            top: b.row * cellSize + 1,
-            width: cellSize,
-            height: cellSize,
+            left: burst.col * cellWidth + 1,
+            top: burst.row * cellHeight + 1,
+            width: cellWidth,
+            height: cellHeight,
             justifyContent: 'center',
             alignItems: 'center',
             zIndex: 8,
           }}
         >
-          <BurstCell size={cellSize} color={b.color} />
+          <BurstCell width={cellWidth} height={cellHeight} color={burst.color} />
         </View>
       ))}
-
     </View>
   );
+}
+
+function BrickCell({ style, color }: { style: object; color: string }) {
+  return (
+    <View style={[styles.brickCell, { backgroundColor: toneMap(color) }, style]}>
+      <View pointerEvents="none" style={[styles.brickTopLight, { backgroundColor: 'rgba(255,255,255,0.24)' }]} />
+      <View pointerEvents="none" style={[styles.brickBottomShade, { backgroundColor: 'rgba(0,0,0,0.2)' }]} />
+      <View pointerEvents="none" style={styles.brickInnerEdge} />
+    </View>
+  );
+}
+
+// Compact ACES-like shoulder: preserve the palette while rolling off overly bright colors.
+function toneMap(hex: string): string {
+  const raw = hex.replace('#', '');
+  const mapped = [0, 2, 4].map(offset => {
+    const c = parseInt(raw.slice(offset, offset + 2), 16) / 255;
+    const aces = Math.max(0, Math.min(1, (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14)));
+    return Math.round((0.16 + aces * 0.84) * 255);
+  });
+  return `rgb(${mapped[0]}, ${mapped[1]}, ${mapped[2]})`;
 }
 
 export default React.memo(GameBoard);
 
 const styles = StyleSheet.create({
   board: {
-    backgroundColor: Colors.bgCard,
-    borderRadius: 8,
-    borderWidth: 1,
+    backgroundColor: Colors.boardFrame,
+    borderRadius: 10,
+    borderWidth: 1.5,
     borderColor: Colors.bgBorder,
     overflow: 'hidden',
     position: 'relative',
@@ -213,13 +208,19 @@ const styles = StyleSheet.create({
     bottom: 0,
     flexDirection: 'column',
   },
-  row: {
-    flexDirection: 'row',
-  },
-  cell: {
-    borderRadius: 2,
-  },
+  row: { flexDirection: 'row' },
+  cell: { borderRadius: 3, borderWidth: 0.5 },
   brickCell: {
+    position: 'absolute',
     borderRadius: 3,
+    overflow: 'hidden',
   },
+  ghostCell: {
+    position: 'absolute',
+    borderRadius: 3,
+    borderWidth: 1.5,
+  },
+  brickTopLight: { position: 'absolute', left: 1, top: 1, right: 1, height: '22%', borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+  brickBottomShade: { position: 'absolute', left: 1, right: 1, bottom: 1, height: '18%', borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
+  brickInnerEdge: { ...StyleSheet.absoluteFill, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', borderRadius: 3 },
 });

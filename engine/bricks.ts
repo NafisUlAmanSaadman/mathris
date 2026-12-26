@@ -1,6 +1,6 @@
 import { Colors } from '../constants/theme';
 import type { Equation } from './equations';
-import { WRONG_ANSWER_SPEED_PENALTY, type Difficulty } from '../constants/config';
+import { SYSTEMS_MIN_BRICK_WIDTH, WRONG_ANSWER_SPEED_PENALTY, type Category } from '../constants/config';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -85,8 +85,11 @@ export function rotateCW(matrix: number[][]): number[][] {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-export function randomTetromino(): Tetromino {
-  const type = TYPES[Math.floor(Math.random() * TYPES.length)];
+export function randomTetromino(category: Category = 'arithmetic'): Tetromino {
+  const availableTypes = category === 'systems'
+    ? TYPES.filter(type => SHAPES[type][0].length >= SYSTEMS_MIN_BRICK_WIDTH)
+    : TYPES;
+  const type = availableTypes[Math.floor(Math.random() * availableTypes.length)];
   return {
     type,
     color: TETROMINO_COLORS[type],

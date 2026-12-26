@@ -58,7 +58,7 @@ Research consistently shows that spaced-repetition under mild time pressure dram
 
 | Feature | Description |
 |---|---|
-| 🧮 **Three difficulty tiers** | Arithmetic → Single-variable algebra → Systems of equations |
+| 🧮 **Category and difficulty selection** | Choose Arithmetic, Solve for X, or X & Y Systems, then set Easy, Medium, or Hard within that category |
 | 🔢 Live block equations | Equations are printed directly on the blocks (both falling and grounded) |
 | 🎮 Cascading Gravity | Solving a block under existing blocks causes the upper blocks to drop down |
 | ⌨️ **Answer keypad** | Custom numpad at the bottom — optimised for speed and touch |
@@ -66,6 +66,7 @@ Research consistently shows that spaced-repetition under mild time pressure dram
 | 💡 **Hint tokens** | Reveal step-by-step solutions mid-game |
 | 🔥 **Hot Streak combo** | 3+ correct answers in a row doubles your score temporarily |
 | 📝 **Wrong-answer log** | Every missed equation saved and reviewed after the game |
+| 🏆 **Personal High Scores** | Best score and date for every category and difficulty combination |
 | 📊 **Parent/Teacher Dashboard** | Per-topic accuracy charts, score history, weakest-concept flags |
 | 🎯 **Topic Filter / Practice Mode** | Drill a single topic (e.g. "only division") without full game pressure |
 | 🏆 **XP & Level progression** | Persistent experience points across sessions |
@@ -112,38 +113,23 @@ The Tetris pressure is preserved — but now it has a *mathematical cause*.
 
 ---
 
-## 📐 Difficulty System
+## 📐 Category and Difficulty System
 
-### 🟢 Easy — Arithmetic
+Category selects the kind of math; difficulty selects its sub-level. Each category card remembers its own last difficulty. New installs start at Arithmetic · Easy. The ranges and fall intervals are configured in `constants/config.ts`.
 
-Standard Tetris brick widths. Four operations taught in progression:
+| Category | Easy — sub-level 1 | Medium — sub-level 2 | Hard — highest sub-level |
+|---|---|---|---|
+| **Arithmetic** | Addition and subtraction with two-digit values | Multiplication and division facts, factors up to 20 | Mixed operations with larger values and factors up to 50 |
+| **Solve for X** | One-step equations, such as `X + 5 = 12` | Two-step equations, such as `2X − 3 = 7` | Rational equations, such as `275 ÷ X = 5` |
+| **X & Y Systems** | Small integer systems | Larger integer systems | Decimal-coefficient systems |
 
-| Sub-level | Content | Example |
-|---|---|---|
-| 1 | Single-digit multiplication | `6 × 7 = ?` |
-| 2 | Two-digit addition / subtraction | `47 + 38 = ?` |
-| 3 | Mixed operations | `84 ÷ 6 = ?` |
-| 4 | Larger numbers | `1020 − 385 = ?` |
+Answer formats stay category-based: a plain number for Arithmetic, `X=5` for Solve for X, and `X=2,Y=1` for X & Y Systems. Systems bricks are at least three columns wide and fall more slowly than the other categories at every difficulty to allow time to solve both equations.
 
-### 🟡 Medium — Single-Variable Algebra
-
-Wider bricks to fit the equation. Answer format: `X=5`
-
-| Sub-level | Content | Example |
-|---|---|---|
-| 1 | One-step equations | `X + 5 = 12` |
-| 2 | Two-step equations | `2X − 3 = 7` |
-| 3 | Rational equations | `275 ÷ X = 5` |
-
-### 🔴 Hard — Systems of Equations
-
-Double-wide bricks. Fall 40% slower to give thinking time. Answer format: `X=2,Y=1`
-
-| Sub-level | Content | Example |
-|---|---|---|
-| 1 | Integer solutions | `5X + 3Y = 13` / `3Y − X = 1` |
-| 2 | Decimal solutions | `2.5X + Y = 8` |
-| 3 | Fractional solutions | `X/2 + Y = 4` |
+| Difficulty | Arithmetic / Solve for X fall interval | X & Y Systems fall interval |
+|---|---:|---:|
+| Easy | 800 ms | 1000 ms |
+| Medium | 700 ms | 900 ms |
+| Hard | 600 ms | 800 ms |
 
 ---
 
@@ -264,6 +250,10 @@ export interface IRepository {
   recordWrongAnswer(entry: Omit<WrongAnswerEntry, 'id'>): Promise<void>;
   getWrongAnswers(limit?: number): Promise<WrongAnswerEntry[]>;
   clearWrongAnswers(): Promise<void>;
+  getPreference(key: string, defaultValue: string): Promise<string>;
+  setPreference(key: string, value: string): Promise<void>;
+  getHighScores(): Promise<HighScoreEntry[]>;
+  submitHighScore(category: Category, difficulty: Difficulty, score: number): Promise<boolean>;
   clearAll(): Promise<void>;
 }
 ```
@@ -312,8 +302,18 @@ CREATE TABLE wrong_answers (
   user_answer    TEXT NOT NULL,
   correct_answer TEXT NOT NULL,
   topic          TEXT NOT NULL,
+  category       TEXT NOT NULL,
   difficulty     TEXT NOT NULL,
   answered_at    INTEGER NOT NULL
+);
+
+-- Personal best for each of the nine category/difficulty combinations
+CREATE TABLE high_scores (
+  category    TEXT    NOT NULL,
+  difficulty  TEXT    NOT NULL,
+  score       INTEGER NOT NULL,
+  achieved_at INTEGER NOT NULL,
+  PRIMARY KEY (category, difficulty)
 );
 ```
 
@@ -321,6 +321,8 @@ Features:
 - **WAL journal mode** — better concurrent read performance
 - **Versioned migrations** — schema evolves safely across app updates
 - **UPSERT mastery** — atomic `ON CONFLICT DO UPDATE` for accuracy tracking
+- **Atomic high scores** — update only when a score beats the stored personal best
+- **Versioned high-score migration** — starts with empty records and never backfills session data
 - **Optimistic in-memory cache** — Zustand holds a hot copy, DB is the source of truth on load
 
 ---
@@ -470,7 +472,6 @@ Mathris includes an adaptive topic selector running completely on-device, utiliz
 ## 🎨 Accessibility & Animations
 
 We prioritize visual excellence, smooth performance, and inclusive design:
-- **Dyslexia-friendly Font**: Toggling this setting instantly shifts the entire application layout to **OpenDyslexic** (Regular/Bold), designed to improve readability for children with dyslexia.
 - **Safe Haptic Feedback**: Integrates subtle native vibrations on keypresses and distinct haptics on correct/wrong answers. Automatically respects user preferences.
 - **Main Menu Brick Rain (Skia)**: A beautiful background animation of falling Tetris blocks powered by `@shopify/react-native-skia` running at 60fps on the UI thread.
 - **Animated Level-Up Screen**: A full-screen celebration modal built with `react-native-reanimated` using spring physics, rotating neon rings, and floating confetti.
@@ -501,7 +502,6 @@ These principles shape every decision in Mathris:
 - [x] On-Device ML model with SGD for adaptive difficulty
 - [x] Animated brick rain on the main menu (Shopify Skia)
 - [x] Safe haptic feedback on correct/wrong answers & buttons (expo-haptics)
-- [x] Dyslexia-friendly font support (OpenDyslexic)
 - [x] Full-screen animated Level-up celebration modal (Reanimated)
 - [x] Core Tetris engine and physics
 - [x] Easy / Medium / Hard equation generators (with decimal systems in Hard)

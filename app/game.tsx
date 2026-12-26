@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useGameStore } from '../store/gameStore';
-import { useProgressStore, useFontFamily } from '../store/progressStore';
+import { useProgressStore } from '../store/progressStore';
 import type { WrongAnswerEntry } from '../data/repository';
 import GameBoard from '../components/GameBoard';
 import Keypad from '../components/Keypad';
@@ -21,7 +21,7 @@ import HintModal from '../components/HintModal';
 import PauseSettingsModal from '../components/PauseSettingsModal';
 import LevelUpOverlay from '../components/LevelUpOverlay';
 import { getWeightedTopicList } from '../engine/mlModel';
-import { triggerSuccessHaptic, triggerErrorHaptic, triggerImpactHaptic } from '../utils/haptics';
+import { triggerHaptic } from '../utils/haptics';
 import {
   clearLinesChain,
   getBrickCells,
@@ -41,8 +41,10 @@ import {
 import { generateEquation, validateAnswer, type Equation } from '../engine/equations';
 import { playSound, unlockAudio } from '../engine/audio';
 import {
+  CATEGORY_LABELS,
   COMBO_MULTIPLIER,
   COMBO_THRESHOLD,
+  DIFFICULTY_LABELS,
   FREEZE_DURATION_MS,
   GRID_COLS,
   GRID_ROWS,
@@ -50,11 +52,19 @@ import {
   LOCK_DELAY_MS,
   MAX_RETRIES,
   SCORE,
-  TICK_INTERVAL_MS,
+  FALL_INTERVAL_MS,
   XP_PER_CORRECT,
   XP_PER_ROW_CLEAR,
 } from '../constants/config';
-import { Colors, colorWithOpacity, FontSize, Radius, Spacing } from '../constants/theme';
+import { Colors, FontFamily, FontSize, Radius, Spacing } from '../constants/theme';
+import {
+  BackChevronIcon,
+  DropIcon,
+  FreezeIcon,
+  GearIcon,
+  HintIcon,
+  RotateIcon,
+} from '../components/Icons';
 
 const MAX_FRAME_DELTA_SECONDS = 1 / 30;
 const WRONG_FLASH_MS = 350;
@@ -106,12 +116,13 @@ function reportBackgroundFailure(label: string, operation: Promise<unknown>) {
 export default function GameScreen() {
   const router = useRouter();
 
-  const headingFont = useFontFamily('heading');
-  const bodyFont = useFontFamily('body');
-  const monoBoldFont = useFontFamily('monoBold');
+  const headingFont = FontFamily.heading;
+  const bodyFont = FontFamily.body;
+  const monoBoldFont = FontFamily.monoBold;
 
   // Subscribe only to values used by the UI. Simulation state remains in refs.
   const phase = useGameStore(state => state.phase);
+  const category = useGameStore(state => state.category);
   const difficulty = useGameStore(state => state.difficulty);
   const grid = useGameStore(state => state.grid);
   const currentBrick = useGameStore(state => state.currentBrick);
@@ -129,6 +140,9 @@ export default function GameScreen() {
   const [feedbackColor, setFeedbackColor] = useState(Colors.success);
   const [bursts, setBursts] = useState<BurstCellData[]>([]);
   const [levelUpActive, setLevelUpActive] = useState(false);
+  const [tutorialVisible, setTutorialVisible] = useState(() => !useProgressStore.getState().gameplayTutorialSeen);
+  const [swipeHintVisible, setSwipeHintVisible] = useState(() => !useProgressStore.getState().swipeHintSeen);
+  const [boardLayout, setBoardLayout] = useState({ width: 0, height: 0 });
   const feedbackAnim = useRef(new Animated.Value(0)).current;
 
   const initialState = useGameStore.getState();
@@ -149,6 +163,8 @@ export default function GameScreen() {
   const endGameRef = useRef<() => void>(() => {});
   const levelUpRef = useRef(levelUpActive);
   levelUpRef.current = levelUpActive;
+  const tutorialRef = useRef(tutorialVisible);
+  tutorialRef.current = tutorialVisible;
 
   const publishBrick = useCallback((brick: FallingBrick | null) => {
     simulationRef.current.brick = brick;
@@ -218,17 +234,25 @@ export default function GameScreen() {
     simulation.spawnDelayMs = 0;
     simulation.freezeRemainingMs = 0;
     useGameStore.getState().setPhase('gameover');
+    triggerHaptic('game-over');
     void playSound('gameover');
 
     const totalAnswers = simulation.correctCount + simulation.wrongCount;
     const accuracy = totalAnswers > 0 ? simulation.correctCount / totalAnswers : 0;
-    const finalScore = useGameStore.getState().score;
+    const finalGame = useGameStore.getState();
+    const finalScore = finalGame.score;
     useProgressStore.getState().setLastSessionWrongAnswers(simulation.wrongAnswers);
 
     try {
-      await useProgressStore.getState().recordSession(finalScore, accuracy);
-    } catch (error) {
-      console.error('[Mathris] Could not save game session:', error);
+      const progress = useProgressStore.getState();
+      await Promise.all([
+        progress.recordSession(finalScore, accuracy).catch(error => {
+          console.error('[Mathris] Could not save game session:', error);
+        }),
+        progress.submitHighScore(finalGame.category, finalGame.difficulty, finalScore).catch(error => {
+          console.error('[Mathris] Could not save personal high score:', error);
+        }),
+      ]);
     } finally {
       router.replace('/review');
     }
@@ -241,13 +265,13 @@ export default function GameScreen() {
 
     const state = useGameStore.getState();
     const progress = useProgressStore.getState();
-    const baseInterval = TICK_INTERVAL_MS[state.difficulty];
+    const baseInterval = FALL_INTERVAL_MS[state.category][state.difficulty];
     let equation: Equation;
 
     if (state.practiceTopic) {
-      equation = generateEquation(state.difficulty, state.practiceTopic);
+      equation = generateEquation(state.category, state.difficulty, state.practiceTopic);
     } else if (progress.adaptiveModeEnabled) {
-      const weightedTopics = getWeightedTopicList(state.difficulty, progress.masteryByTopic);
+      const weightedTopics = getWeightedTopicList(state.category, state.difficulty, progress.masteryByTopic);
       if (weightedTopics.length > 0) {
         let remainingWeight = Math.random() * weightedTopics.reduce((sum, item) => sum + item.weight, 0);
         let topic = weightedTopics[0].topic;
@@ -258,15 +282,15 @@ export default function GameScreen() {
             break;
           }
         }
-        equation = generateEquation(state.difficulty, topic as Parameters<typeof generateEquation>[1]);
+        equation = generateEquation(state.category, state.difficulty, topic);
       } else {
-        equation = generateEquation(state.difficulty);
+        equation = generateEquation(state.category, state.difficulty);
       }
     } else {
-      equation = generateEquation(state.difficulty);
+      equation = generateEquation(state.category, state.difficulty);
     }
 
-    const tetromino = randomTetromino();
+    const tetromino = randomTetromino(state.category);
     const maxStartCol = GRID_COLS - tetromino.matrix.length;
     const columns = Array.from({ length: maxStartCol + 1 }, (_, index) => index);
     for (let index = columns.length - 1; index > 0; index--) {
@@ -305,9 +329,11 @@ export default function GameScreen() {
     publishBrick(null);
     simulation.fallAccumulatorMs = 0;
     void playSound('lock');
+    triggerHaptic('miss');
 
     if (result.linesCleared > 0) {
       void playSound('clear');
+      setTimeout(() => triggerHaptic('clear'), 120);
       awardPoints(SCORE.rowClearMulti(result.linesCleared));
       useGameStore.getState().incrementLines(result.linesCleared);
       reportBackgroundFailure('Row-clear XP', useProgressStore.getState().addXP(result.linesCleared * XP_PER_ROW_CLEAR));
@@ -323,7 +349,7 @@ export default function GameScreen() {
 
   const stepSimulation = useCallback((deltaMs: number) => {
     const simulation = simulationRef.current;
-    if (simulation.phase !== 'playing' || levelUpRef.current || endedRef.current) return;
+    if (simulation.phase !== 'playing' || levelUpRef.current || tutorialRef.current || endedRef.current) return;
 
     if (simulation.wrongFlashRemainingMs > 0) {
       simulation.wrongFlashRemainingMs = Math.max(0, simulation.wrongFlashRemainingMs - deltaMs);
@@ -389,6 +415,7 @@ export default function GameScreen() {
     const simulation = simulationRef.current;
 
     if (state.phase === 'idle' || state.phase === 'gameover') {
+      useProgressStore.getState().clearLastGameHighScoreNotice();
       Object.assign(simulation, makeSimulation(state.grid, null, 'playing'));
       endedRef.current = false;
       submissionCooldownUntilRef.current = 0;
@@ -515,7 +542,7 @@ export default function GameScreen() {
 
   const handleAnswer = useCallback((input: string) => {
     const simulation = simulationRef.current;
-    if (simulation.phase !== 'playing' || levelUpRef.current || !simulation.brick) return;
+    if (simulation.phase !== 'playing' || levelUpRef.current || tutorialRef.current || !simulation.brick) return;
     const now = Date.now();
     if (now < submissionCooldownUntilRef.current) return;
     submissionCooldownUntilRef.current = now + 120;
@@ -528,20 +555,20 @@ export default function GameScreen() {
       simulation.spawnDelayMs = SPAWN_DELAY_MS;
       simulation.fallAccumulatorMs = 0;
       simulation.correctCount++;
-      triggerSuccessHaptic();
+      triggerHaptic('success');
       triggerBurstAnimation(getBrickCells(brick), brick.tetromino.color);
       useGameStore.getState().incrementCombo();
       useGameStore.getState().incrementCorrectCount();
       const points = awardPoints(SCORE.lockCorrect);
       reportBackgroundFailure('Correct-answer record', useProgressStore.getState().recordCorrect(brick.equation.topic));
       reportBackgroundFailure('Correct-answer XP', useProgressStore.getState().addXP(XP_PER_CORRECT));
-      showFeedback(`✓ Solved in Air! +${points}`, Colors.success);
+      showFeedback(`✓ Nice! +${points}`, Colors.success);
       void playSound('clear');
       return;
     }
 
     simulation.wrongCount++;
-    triggerErrorHaptic();
+    triggerHaptic('wrong');
     useGameStore.getState().resetCombo();
     useGameStore.getState().setWrongAnswerFlash(true);
     simulation.wrongFlashRemainingMs = WRONG_FLASH_MS;
@@ -550,47 +577,58 @@ export default function GameScreen() {
       userAnswer: input,
       correctAnswer: brick.equation.answer,
       topic: brick.equation.topic,
+      category: brick.equation.category,
       difficulty: brick.equation.difficulty,
       timestamp: now,
     };
     simulation.wrongAnswers.push(wrongEntry);
     reportBackgroundFailure('Wrong-answer record', useProgressStore.getState().recordWrong(wrongEntry));
     if (brick.retries < MAX_RETRIES) publishBrick(applySpeedPenalty(brick));
-    showFeedback('✗ No matching equation!', Colors.danger);
+    showFeedback('✗ Try again!', Colors.danger);
     void playSound('wrong');
   }, [awardPoints, publishBrick, showFeedback, triggerBurstAnimation]);
 
+  const dismissSwipeHint = useCallback(() => {
+    setSwipeHintVisible(current => {
+      if (!current) return false;
+      reportBackgroundFailure('Swipe hint preference', useProgressStore.getState().markSwipeHintSeen());
+      return false;
+    });
+  }, []);
+
   const rotateBrick = useCallback(() => {
     const simulation = simulationRef.current;
-    if (simulation.phase !== 'playing' || levelUpRef.current || !simulation.brick) return;
+    if (simulation.phase !== 'playing' || levelUpRef.current || tutorialRef.current || !simulation.brick) return;
     void unlockAudio();
-    triggerImpactHaptic();
+    triggerHaptic('impact');
+    dismissSwipeHint();
     const rotated = tryRotate(simulation.grid, simulation.brick);
     if (rotated) {
       simulation.lockAccumulatorMs = 0;
       publishBrick(rotated);
     }
-  }, [publishBrick]);
+  }, [dismissSwipeHint, publishBrick]);
 
   const hardDrop = useCallback(() => {
     const simulation = simulationRef.current;
-    if (simulation.phase !== 'playing' || levelUpRef.current || !simulation.brick) return;
+    if (simulation.phase !== 'playing' || levelUpRef.current || tutorialRef.current || !simulation.brick) return;
     void unlockAudio();
-    triggerImpactHaptic();
+    triggerHaptic('impact');
+    dismissSwipeHint();
     const landingRow = getGhostRow(simulation.grid, simulation.brick);
     simulation.brick = { ...simulation.brick, row: landingRow };
     useGameStore.getState().setCurrentBrick(simulation.brick);
     lockCurrentBrick();
-  }, [lockCurrentBrick]);
+  }, [dismissSwipeHint, lockCurrentBrick]);
 
   const handleFreeze = useCallback(() => {
     const simulation = simulationRef.current;
     if (
-      simulation.phase !== 'playing' || levelUpRef.current ||
+      simulation.phase !== 'playing' || levelUpRef.current || tutorialRef.current ||
       useGameStore.getState().freezeTokens <= 0 || simulation.freezeRemainingMs > 0 || !simulation.brick
     ) return;
     void unlockAudio();
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     useGameStore.getState().useFreeze();
     simulation.freezeRemainingMs = FREEZE_DURATION_MS;
     publishBrick({ ...simulation.brick, frozen: true });
@@ -600,24 +638,30 @@ export default function GameScreen() {
   const handleHint = useCallback(() => {
     const simulation = simulationRef.current;
     if (
-      simulation.phase !== 'playing' || levelUpRef.current ||
+      simulation.phase !== 'playing' || levelUpRef.current || tutorialRef.current ||
       useGameStore.getState().hintTokens <= 0 || !simulation.brick
     ) return;
     void unlockAudio();
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     useGameStore.getState().useHint();
     useGameStore.getState().addScore(-HINT_SCORE_COST);
     void playSound('hint');
     setHintVisible(true);
   }, []);
 
+  const handleDismissTutorial = useCallback(() => {
+    triggerHaptic('impact');
+    setTutorialVisible(false);
+    reportBackgroundFailure('Tutorial preference', useProgressStore.getState().markGameplayTutorialSeen());
+  }, []);
+
   const handleCloseLevelUp = useCallback(() => {
     setLevelUpActive(false);
-    triggerImpactHaptic();
+    triggerHaptic('impact');
   }, []);
 
   const handleExit = useCallback(() => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     const simulation = simulationRef.current;
     simulation.phase = 'paused';
     useGameStore.getState().setPhase('paused');
@@ -680,12 +724,14 @@ export default function GameScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleOpenExitConfirm} style={styles.backBtn} accessibilityLabel="Exit game">
-          <Text style={styles.backBtnText}>‹</Text>
+        <TouchableOpacity onPress={handleOpenExitConfirm} style={styles.iconHeaderBtn} accessibilityLabel="Exit game" activeOpacity={0.75}>
+          <BackChevronIcon size={22} color={Colors.offWhite} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { fontFamily: bodyFont }]}>MATHRIS</Text>
-        <TouchableOpacity onPress={handleOpenSettings} style={styles.settingsBtn} accessibilityLabel="Pause and settings" activeOpacity={0.75}>
-          <Text style={[styles.settingsBtnText, { fontFamily: monoBoldFont }]}>⚙</Text>
+        <Text style={[styles.headerTitle, { fontFamily: FontFamily.headingMedium }]} numberOfLines={1}>
+          {CATEGORY_LABELS[category]} · {DIFFICULTY_LABELS[difficulty]}
+        </Text>
+        <TouchableOpacity onPress={handleOpenSettings} style={styles.iconHeaderBtn} accessibilityLabel="Pause and settings" activeOpacity={0.75}>
+          <GearIcon size={21} color={Colors.primaryLight} />
         </TouchableOpacity>
       </View>
 
@@ -694,34 +740,67 @@ export default function GameScreen() {
         level={level}
         combo={combo}
         isHotStreak={isHotStreak}
-        freezeTokens={freezeTokens}
-        hintTokens={hintTokens}
       />
 
       <View style={styles.chalkStrip}>
-        <Text style={[styles.chalkLabel, { fontFamily: bodyFont }]}>EQUATION</Text>
-        <Text style={[styles.chalkEquation, { fontFamily: monoBoldFont }]} numberOfLines={2}>
-          {currentBrick ? currentBrick.equation.display.replace(/\n/g, '   |   ') : '—'}
+        <Text
+          style={[styles.chalkEquation, { fontFamily: monoBoldFont }]}
+          numberOfLines={category === 'systems' ? 2 : 1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.72}
+          ellipsizeMode="clip"
+        >
+          {currentBrick?.equation.display ?? '—'}
         </Text>
       </View>
 
-      <View style={styles.boardWrapper} {...boardPanResponder.panHandlers}>
-        <GameBoard grid={grid} currentBrick={currentBrick} wrongFlash={wrongAnswerFlash} bursts={bursts} />
-      </View>
+      <View
+        style={styles.boardWrapper}
+        onLayout={event => {
+          const { width: nextWidth, height: nextHeight } = event.nativeEvent.layout;
+          setBoardLayout(previous => (
+            previous.width === nextWidth && previous.height === nextHeight
+              ? previous
+              : { width: nextWidth, height: nextHeight }
+          ));
+        }}
+        {...boardPanResponder.panHandlers}
+      >
+        <GameBoard
+          grid={grid}
+          currentBrick={currentBrick}
+          wrongFlash={wrongAnswerFlash}
+          bursts={bursts}
+          width={boardLayout.width}
+          height={boardLayout.height}
+        />
 
-      {feedbackMsg && (
-        <Animated.View style={[styles.feedbackBanner, { opacity: feedbackAnim, borderColor: feedbackColor }]}>
-          <Text style={[styles.feedbackText, { fontFamily: headingFont }]}>{feedbackMsg}</Text>
-        </Animated.View>
-      )}
+        {feedbackMsg && (
+          <Animated.View style={[styles.feedbackBanner, { opacity: feedbackAnim, borderColor: feedbackColor }]}>
+            <Text style={[styles.feedbackText, { fontFamily: headingFont }]}>{feedbackMsg}</Text>
+          </Animated.View>
+        )}
+
+        {swipeHintVisible && !tutorialVisible && (
+          <TouchableOpacity
+            style={styles.swipeHintPill}
+            onPress={dismissSwipeHint}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.swipeHintText, { fontFamily: bodyFont }]}>
+              Swipe ↑ rotate · ↓ drop · lanes auto-place
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
 
       <View style={styles.controlsRow}>
         <View style={styles.controlsGroup}>
           <TouchableOpacity style={styles.controlBtn} onPress={rotateBrick} accessibilityLabel="Rotate falling piece" activeOpacity={0.75}>
-            <Text style={[styles.controlText, { fontFamily: monoBoldFont }]}>↻</Text>
+            <RotateIcon size={22} color={Colors.offWhite} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.controlBtn} onPress={hardDrop} accessibilityLabel="Drop piece now" activeOpacity={0.75}>
-            <Text style={[styles.controlText, { fontFamily: monoBoldFont }]}>▼</Text>
+            <DropIcon size={22} color={Colors.offWhite} />
           </TouchableOpacity>
         </View>
 
@@ -730,25 +809,63 @@ export default function GameScreen() {
             style={[styles.powerBtn, freezeTokens === 0 && styles.powerBtnDim]}
             onPress={handleFreeze}
             disabled={freezeTokens === 0}
+            activeOpacity={0.75}
+            accessibilityLabel={`Freeze, ${freezeTokens} left`}
           >
-            <Text style={[styles.powerLabel, { fontFamily: bodyFont }]}>Freeze ({freezeTokens})</Text>
+            <FreezeIcon size={20} color={Colors.brickI} />
+            <Text style={[styles.powerLabel, { fontFamily: FontFamily.headingMedium }]}>Freeze</Text>
+            <View style={styles.countBadge}>
+              <Text style={[styles.countBadgeText, { fontFamily: monoBoldFont }]}>{freezeTokens}</Text>
+            </View>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.powerBtn, hintTokens === 0 && styles.powerBtnDim]}
             onPress={handleHint}
             disabled={hintTokens === 0}
+            activeOpacity={0.75}
+            accessibilityLabel={`Hint, ${hintTokens} left`}
           >
-            <Text style={[styles.powerLabel, { fontFamily: bodyFont }]}>Hint ({hintTokens})</Text>
+            <HintIcon size={20} color={Colors.streak} />
+            <Text style={[styles.powerLabel, { fontFamily: FontFamily.headingMedium }]}>Hint</Text>
+            <View style={styles.countBadge}>
+              <Text style={[styles.countBadgeText, { fontFamily: monoBoldFont }]}>{hintTokens}</Text>
+            </View>
           </TouchableOpacity>
         </View>
       </View>
 
       <Keypad
-        difficulty={difficulty}
+        category={category}
         correctAnswer={currentBrick?.equation.answer ?? ''}
         onSubmit={handleAnswer}
-        disabled={phase !== 'playing' || levelUpActive || !currentBrick}
+        disabled={phase !== 'playing' || levelUpActive || tutorialVisible || !currentBrick}
       />
+
+      {tutorialVisible && (
+        <View style={styles.tutorialOverlay}>
+          <View style={styles.tutorialCard}>
+            <Text style={[styles.tutorialEyebrow, { fontFamily: monoBoldFont }]}>HOW TO PLAY</Text>
+            <Text style={[styles.tutorialTitle, { fontFamily: headingFont }]}>Quick controls</Text>
+            <View style={styles.tutorialItems}>
+              <Text style={[styles.tutorialItem, { fontFamily: bodyFont }]}>
+                <Text style={{ fontFamily: FontFamily.headingMedium, color: Colors.white }}>Auto-submit: </Text>
+                No submit button — typing the right answer clears the brick right away.
+              </Text>
+              <Text style={[styles.tutorialItem, { fontFamily: bodyFont }]}>
+                <Text style={{ fontFamily: FontFamily.headingMedium, color: Colors.white }}>Rotate & drop: </Text>
+                Swipe up or tap ↻ to rotate, swipe down or tap ▼ to drop. Bricks pick a lane automatically.
+              </Text>
+              <Text style={[styles.tutorialItem, { fontFamily: bodyFont }]}>
+                <Text style={{ fontFamily: FontFamily.headingMedium, color: Colors.white }}>Power-ups: </Text>
+                Freeze pauses the fall for 10s. Hint reveals steps (−{HINT_SCORE_COST} pts).
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.tutorialBtn} onPress={handleDismissTutorial} activeOpacity={0.85}>
+              <Text style={[styles.tutorialBtnText, { fontFamily: headingFont }]}>Got it</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       <HintModal
         visible={hintVisible}
@@ -770,17 +887,18 @@ export default function GameScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.bg, justifyContent: 'space-between' },
+  safe: { flex: 1, backgroundColor: Colors.bg, paddingBottom: Spacing.xs },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.xs + 2,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    gap: Spacing.sm,
   },
-  backBtn: {
-    width: 48,
-    height: 48,
+  iconHeaderBtn: {
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.bgSurface,
@@ -788,71 +906,185 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.bgBorder,
   },
-  backBtnText: { color: Colors.offWhite, fontSize: 34, lineHeight: 38, marginTop: -3 },
-  headerTitle: { color: Colors.muted, fontSize: FontSize.xs, letterSpacing: 2.5 },
-  settingsBtn: {
-    width: 48,
-    height: 48,
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    color: Colors.white,
+    fontSize: FontSize.md,
+    letterSpacing: 0.4,
+  },
+  boardWrapper: {
+    flex: 1,
+    minHeight: 0,
+    alignSelf: 'stretch',
+    marginHorizontal: Spacing.sm,
+    marginVertical: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.bgSurface,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-    borderColor: Colors.bgBorder,
+    overflow: 'hidden',
+    position: 'relative',
   },
-  settingsBtnText: { color: Colors.primaryLight, fontSize: 22 },
-  boardWrapper: { alignItems: 'center', marginVertical: Spacing.xs },
   chalkStrip: {
-    backgroundColor: Colors.primary,
-    marginHorizontal: Spacing.xl,
-    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.bgCard,
+    marginHorizontal: Spacing.sm,
+    paddingVertical: 7,
     paddingHorizontal: Spacing.md,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: Spacing.xs,
-    borderWidth: 1,
-    borderColor: Colors.primaryLight,
+    marginTop: 4,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
   },
-  chalkLabel: { color: colorWithOpacity(Colors.bg, 0.72), fontSize: FontSize.xs, letterSpacing: 1.5, marginBottom: 2 },
-  chalkEquation: { color: Colors.bg, fontSize: FontSize.lg, letterSpacing: 0.5, textAlign: 'center' },
+  chalkEquation: {
+    width: '100%',
+    color: Colors.white,
+    fontSize: FontSize.xl,
+    lineHeight: FontSize.xl + 4,
+    letterSpacing: 0.6,
+    textAlign: 'center',
+  },
   feedbackBanner: {
     position: 'absolute',
-    top: 100,
+    top: 10,
     alignSelf: 'center',
     backgroundColor: Colors.bgCard,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.xs + 2,
     borderRadius: Radius.full,
-    borderWidth: 1,
+    borderWidth: 1.5,
     zIndex: 20,
   },
-  feedbackText: { color: Colors.white, fontSize: FontSize.md },
-  controlsRow: { flexDirection: 'row', gap: Spacing.sm, paddingHorizontal: Spacing.xl, marginVertical: Spacing.xs },
-  controlsGroup: { flex: 1, flexDirection: 'row', gap: Spacing.sm },
+  feedbackText: { color: Colors.white, fontSize: FontSize.sm },
+  swipeHintPill: {
+    position: 'absolute',
+    bottom: 8,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(23, 27, 38, 0.9)',
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: Colors.bgBorder,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 5,
+    zIndex: 15,
+  },
+  swipeHintText: {
+    color: Colors.offWhite,
+    fontSize: FontSize.xs,
+    letterSpacing: 0.2,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    marginTop: 4,
+    marginBottom: 6,
+    alignItems: 'center',
+  },
+  controlsGroup: {
+    flexDirection: 'row',
+    gap: 6,
+  },
   controlBtn: {
-    flex: 1,
-    minHeight: 48,
-    backgroundColor: Colors.bgCard,
+    width: 50,
+    height: 48,
+    backgroundColor: Colors.bgSurface,
     borderRadius: Radius.md,
-    paddingVertical: Spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.bgBorder,
   },
-  controlText: { color: Colors.offWhite, fontSize: FontSize.md },
-  powerGroup: { flex: 2, flexDirection: 'column', gap: Spacing.xs },
+  powerGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+  },
   powerBtn: {
     flex: 1,
+    minHeight: 48,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.bgCard,
+    gap: 6,
+    backgroundColor: Colors.bgSurface,
     borderRadius: Radius.md,
-    paddingVertical: 2,
     borderWidth: 1,
     borderColor: Colors.bgBorder,
+    paddingHorizontal: Spacing.sm,
+    position: 'relative',
   },
-  powerBtnDim: { opacity: 0.35 },
-  powerLabel: { color: Colors.offWhite, fontSize: FontSize.xs - 1 },
+  powerBtnDim: { opacity: 0.4 },
+  powerLabel: { color: Colors.white, fontSize: FontSize.sm },
+  countBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+    borderWidth: 1.5,
+    borderColor: Colors.bg,
+  },
+  countBadgeText: {
+    color: Colors.bg,
+    fontSize: 10,
+    lineHeight: 12,
+  },
+  tutorialOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(10, 13, 22, 0.84)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+    zIndex: 50,
+  },
+  tutorialCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: Colors.bgCard,
+    borderRadius: Radius.xl,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    padding: Spacing.xl,
+    gap: Spacing.md,
+  },
+  tutorialEyebrow: {
+    color: Colors.primaryLight,
+    fontSize: FontSize.xs,
+    letterSpacing: 1.6,
+  },
+  tutorialTitle: {
+    color: Colors.white,
+    fontSize: FontSize.xxl,
+    marginTop: -Spacing.xs,
+  },
+  tutorialItems: {
+    gap: Spacing.sm,
+  },
+  tutorialItem: {
+    color: Colors.offWhite,
+    fontSize: FontSize.sm,
+    lineHeight: 20,
+  },
+  tutorialBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.md,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: Spacing.xs,
+  },
+  tutorialBtnText: {
+    color: Colors.bg,
+    fontSize: FontSize.md,
+  },
 });

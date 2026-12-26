@@ -4,9 +4,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { db } from '../data/sqliteRepository';
+import { getRepository, setRepository } from '../data/repositoryProvider';
 import { useProgressStore } from '../store/progressStore';
 import { loadSounds } from '../engine/audio';
-import { Colors } from '../constants/theme';
+import { Colors, FontFamily, FontSize } from '../constants/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -16,7 +17,8 @@ function bootApp(): Promise<void> {
   if (!bootPromise) {
     bootPromise = (async () => {
       try {
-        await db.initialize();
+        setRepository(db);
+        await getRepository().initialize();
         await useProgressStore.getState().load();
         await loadSounds();
       } catch (err) {
@@ -34,8 +36,6 @@ export default function RootLayout() {
     'Outfit-Bold': require('../assets/fonts/Outfit-Bold.ttf'),
     'JetBrainsMono-Regular': require('../assets/fonts/JetBrainsMono-Regular.ttf'),
     'JetBrainsMono-Bold': require('../assets/fonts/JetBrainsMono-Bold.ttf'),
-    'OpenDyslexic-Regular': require('../assets/fonts/OpenDyslexic-Regular.otf'),
-    'OpenDyslexic-Bold': require('../assets/fonts/OpenDyslexic-Bold.otf'),
   });
 
   const [dbReady, setDbReady] = useState(false);
@@ -64,7 +64,19 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: Colors.bg },
           animation: 'fade',
         }}
-      />
+      >
+        <Stack.Screen
+          name="high-scores"
+          options={{
+            headerShown: true,
+            title: 'My High Scores',
+            headerStyle: { backgroundColor: Colors.bg },
+            headerTintColor: Colors.offWhite,
+            headerTitleStyle: { fontFamily: FontFamily.headingMedium, fontSize: FontSize.md },
+            headerShadowVisible: false,
+          }}
+        />
+      </Stack>
     </>
   );
 }

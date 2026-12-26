@@ -14,12 +14,6 @@ export interface GridCell {
 export type Cell = null | GridCell;
 export type Grid = Cell[][];
 
-export interface ClearResult {
-  grid: Grid;
-  linesCleared: number;
-  clearedRows: number[];
-}
-
 // ─── Grid Helpers ─────────────────────────────────────────────────────────────
 
 export function createEmptyGrid(): Grid {
@@ -70,25 +64,6 @@ export function lockBrick(grid: Grid, brick: FallingBrick, pieceId: string): Gri
     }
   });
   return newGrid;
-}
-
-/** Clear completed rows, return new grid + count */
-export function clearFullRows(grid: Grid): ClearResult {
-  const clearedRows: number[] = [];
-  const remaining = grid.filter((row, idx) => {
-    if (row.every(c => c !== null)) {
-      clearedRows.push(idx);
-      return false;
-    }
-    return true;
-  });
-  const linesCleared = clearedRows.length;
-  const empty = Array.from({ length: linesCleared }, () => Array<Cell>(GRID_COLS).fill(null));
-  return {
-    grid: [...empty, ...remaining],
-    linesCleared,
-    clearedRows,
-  };
 }
 
 /** Try a rotation and nearby horizontal/vertical kicks to avoid wall/floor sticking. */

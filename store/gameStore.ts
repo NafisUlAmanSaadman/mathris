@@ -3,7 +3,7 @@ import type { Grid } from '../engine/engine';
 import { createEmptyGrid } from '../engine/engine';
 import type { FallingBrick } from '../engine/bricks';
 import type { EquationTopic } from '../engine/equations';
-import type { Difficulty } from '../constants/config';
+import type { Category, Difficulty } from '../constants/config';
 import {
   COMBO_THRESHOLD,
   FREEZE_TOKENS_PER_GAME,
@@ -14,6 +14,7 @@ export type GamePhase = 'idle' | 'playing' | 'paused' | 'answering' | 'gameover'
 
 export interface GameState {
   phase: GamePhase;
+  category: Category;
   difficulty: Difficulty;
   grid: Grid;
   currentBrick: FallingBrick | null;
@@ -30,7 +31,7 @@ export interface GameState {
 
   // Actions
   setPhase: (p: GamePhase) => void;
-  setDifficulty: (d: Difficulty) => void;
+  setMode: (category: Category, difficulty: Difficulty) => void;
   setGrid: (g: Grid) => void;
   setCurrentBrick: (b: FallingBrick | null) => void;
   addScore: (n: number) => void;
@@ -47,6 +48,7 @@ export interface GameState {
 
 export const useGameStore = create<GameState>((set) => ({
   phase: 'idle',
+  category: 'arithmetic',
   difficulty: 'easy',
   grid: createEmptyGrid(),
   currentBrick: null,
@@ -62,7 +64,7 @@ export const useGameStore = create<GameState>((set) => ({
   practiceTopic: null,
 
   setPhase: (phase) => set({ phase }),
-  setDifficulty: (difficulty) => set({ difficulty }),
+  setMode: (category, difficulty) => set({ category, difficulty }),
   setGrid: (grid) => set({ grid }),
   setCurrentBrick: (currentBrick) => set({ currentBrick }),
   addScore: (n) => set(s => ({ score: Math.max(0, s.score + n) })),

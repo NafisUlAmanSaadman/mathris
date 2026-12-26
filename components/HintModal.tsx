@@ -7,8 +7,7 @@ import {
   StyleSheet,
   ScrollView,
 } from 'react-native';
-import { Colors, FontSize, Spacing, Radius } from '../constants/theme';
-import { useFontFamily } from '../store/progressStore';
+import { Colors, FontFamily, FontSize, Spacing, Radius } from '../constants/theme';
 
 interface Props {
   visible: boolean;
@@ -20,10 +19,10 @@ interface Props {
 export default function HintModal({ visible, hints, scoreDeduction, onClose }: Props) {
   const [step, setStep] = useState(0);
 
-  const headingMedium = useFontFamily('headingMedium');
-  const bodyFont = useFontFamily('body');
-  const monoFont = useFontFamily('mono');
-  const monoBoldFont = useFontFamily('monoBold');
+  const headingMedium = FontFamily.headingMedium;
+  const bodyFont = FontFamily.body;
+  const monoFont = FontFamily.mono;
+  const monoBoldFont = FontFamily.monoBold;
 
   const handleNext = () => {
     if (step < hints.length - 1) setStep(s => s + 1);

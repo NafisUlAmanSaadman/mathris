@@ -4,8 +4,8 @@ export const Colors = {
   // Background layers — deep slate-blue, cooler than generic near-black
   bg: '#171B26',
   bgCard: '#1E2433',
-  bgSurface: '#252B3A',
-  bgBorder: '#2A3040',
+  bgSurface: '#272F42',
+  bgBorder: '#384258',
 
   // Primary accent — warm coral, NOT purple
   primary: '#E8735A',
@@ -25,9 +25,9 @@ export const Colors = {
   danger: '#D95B5B',
   warning: '#E8A94B',
   white: '#E8E4DC',     // chalk-white, warm
-  offWhite: '#CFC9BE',
-  muted: '#8B8798',     // chalky gray-purple
-  dimmed: '#4A4862',
+  offWhite: '#D8D3C9',
+  muted: '#A5A2B5',     // higher-contrast chalky gray-slate
+  dimmed: '#5B5973',
 
   // Brick colours — slightly muted, arcade-feel
   brickI: '#5CB8B2',
@@ -43,7 +43,9 @@ export const Colors = {
   streakGlow: '#D4882A',
 
   // Board
-  board: '#151C28',
+  board: '#1D2536',
+  boardFrame: '#111622',
+  boardCellBorder: '#2B364D',
 };
 
 export function colorWithOpacity(color: string, opacity: number): string {

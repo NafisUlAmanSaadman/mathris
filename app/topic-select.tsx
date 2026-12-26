@@ -9,28 +9,30 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useGameStore } from '../store/gameStore';
-import { useFontFamily } from '../store/progressStore';
-import { Colors, FontSize, Spacing, Radius } from '../constants/theme';
+import { useProgressStore } from '../store/progressStore';
+import { Colors, FontFamily, FontSize, Spacing, Radius } from '../constants/theme';
 import type { EquationTopic } from '../engine/equations';
-import type { Difficulty } from '../constants/config';
-import { triggerImpactHaptic } from '../utils/haptics';
+import { CATEGORY_LABELS, DIFFICULTY_LABELS, type Category, type Difficulty } from '../constants/config';
+import { triggerHaptic } from '../utils/haptics';
 
 interface TopicOption {
   topic: EquationTopic;
   label: string;
+  category: Category;
   difficulty: Difficulty;
   icon: string;
 }
 
 const TOPICS: TopicOption[] = [
-  { topic: 'addition', label: 'Addition', difficulty: 'easy', icon: '+' },
-  { topic: 'subtraction', label: 'Subtraction', difficulty: 'easy', icon: '−' },
-  { topic: 'multiplication', label: 'Multiplication', difficulty: 'easy', icon: '×' },
-  { topic: 'division', label: 'Division', difficulty: 'easy', icon: '÷' },
-  { topic: 'algebra-one-step', label: 'One-Step Algebra', difficulty: 'medium', icon: 'x' },
-  { topic: 'algebra-two-step', label: 'Two-Step Algebra', difficulty: 'medium', icon: '2x' },
-  { topic: 'algebra-rational', label: 'Rational Equations', difficulty: 'medium', icon: 'x/y' },
-  { topic: 'systems-integer', label: 'Systems of Equations', difficulty: 'hard', icon: 'x,y' },
+  { topic: 'addition', label: 'Addition', category: 'arithmetic', difficulty: 'easy', icon: '+' },
+  { topic: 'subtraction', label: 'Subtraction', category: 'arithmetic', difficulty: 'easy', icon: '−' },
+  { topic: 'multiplication', label: 'Multiplication', category: 'arithmetic', difficulty: 'medium', icon: '×' },
+  { topic: 'division', label: 'Division', category: 'arithmetic', difficulty: 'medium', icon: '÷' },
+  { topic: 'algebra-one-step', label: 'One-Step Algebra', category: 'algebra', difficulty: 'easy', icon: 'x' },
+  { topic: 'algebra-two-step', label: 'Two-Step Algebra', category: 'algebra', difficulty: 'medium', icon: '2x' },
+  { topic: 'algebra-rational', label: 'Rational Equations', category: 'algebra', difficulty: 'hard', icon: 'x/y' },
+  { topic: 'systems-integer', label: 'Integer Systems', category: 'systems', difficulty: 'easy', icon: 'x,y' },
+  { topic: 'systems-decimal', label: 'Decimal Systems', category: 'systems', difficulty: 'hard', icon: '0.5' },
 ];
 
 const DIFF_COLORS: Record<Difficulty, string> = {
@@ -41,31 +43,33 @@ const DIFF_COLORS: Record<Difficulty, string> = {
 
 export default function TopicSelectScreen() {
   const router = useRouter();
-  const { setDifficulty, resetGame, setPracticeTopic } = useGameStore();
+  const { setMode, resetGame, setPracticeTopic } = useGameStore();
+  const { selectCategoryDifficulty } = useProgressStore();
   const [selected, setSelected] = useState<TopicOption | null>(null);
 
-  // Typography for dyslexia accessibility
-  const headingFont = useFontFamily('heading');
-  const headingMediumFont = useFontFamily('headingMedium');
-  const bodyFont = useFontFamily('body');
-  const monoBoldFont = useFontFamily('monoBold');
+  const headingFont = FontFamily.heading;
+  const headingMediumFont = FontFamily.headingMedium;
+  const bodyFont = FontFamily.body;
+  const monoBoldFont = FontFamily.monoBold;
 
   const handleStart = () => {
     if (!selected) return;
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     resetGame();
-    setDifficulty(selected.difficulty);
+    const difficulty = selected.difficulty;
+    setMode(selected.category, difficulty);
     setPracticeTopic(selected.topic);
+    void selectCategoryDifficulty(selected.category, difficulty);
     router.push('/game');
   };
 
   const handleSelect = (opt: TopicOption) => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     setSelected(opt);
   };
 
   const handleBack = () => {
-    triggerImpactHaptic();
+    triggerHaptic('impact');
     router.back();
   };
 
@@ -104,7 +108,7 @@ export default function TopicSelectScreen() {
                 </View>
                 <Text style={[styles.topicLabel, { fontFamily: headingMediumFont }]}>{opt.label}</Text>
                 <Text style={[styles.topicDiff, { color: DIFF_COLORS[opt.difficulty], fontFamily: bodyFont }]}>
-                  {opt.difficulty}
+                  {CATEGORY_LABELS[opt.category]} · {DIFFICULTY_LABELS[opt.difficulty]}
                 </Text>
               </TouchableOpacity>
             );

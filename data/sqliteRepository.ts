@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
-import type { MasteryEntry, WrongAnswerEntry, SessionRecord } from './repository';
-import { XP_PER_LEVEL } from '../constants/config';
+import type { HighScoreEntry, IRepository, MasteryEntry, WrongAnswerEntry, SessionRecord } from './repository';
+import type { Category, Difficulty } from '../constants/config';
 
 // ─── Schema & Migrations ─────────────────────────────────────────────────────
 
@@ -44,11 +44,31 @@ const MIGRATIONS: string[] = [
   INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', '1');
   INSERT OR IGNORE INTO player (id, xp, games) VALUES (1, 0, 0);
   `,
+  // v2 — categorize new wrong-answer entries; infer categories for old rows.
+  `
+  ALTER TABLE wrong_answers ADD COLUMN category TEXT NOT NULL DEFAULT 'arithmetic';
+  UPDATE wrong_answers
+     SET category = CASE difficulty
+       WHEN 'medium' THEN 'algebra'
+       WHEN 'hard' THEN 'systems'
+       ELSE 'arithmetic'
+     END;
+  `,
+  // v3 — personal best for each category and difficulty; no session backfill.
+  `
+  CREATE TABLE IF NOT EXISTS high_scores (
+    category    TEXT    NOT NULL,
+    difficulty  TEXT    NOT NULL,
+    score       INTEGER NOT NULL,
+    achieved_at INTEGER NOT NULL,
+    PRIMARY KEY (category, difficulty)
+  );
+  `,
 ];
 
 // ─── SQLiteRepository ─────────────────────────────────────────────────────────
 
-export class SQLiteRepository {
+export class SQLiteRepository implements IRepository {
 
   private db!: SQLite.SQLiteDatabase;
   private readonly dbName: string;
@@ -175,13 +195,14 @@ export class SQLiteRepository {
   async recordWrongAnswer(entry: Omit<WrongAnswerEntry, 'id'>): Promise<void> {
     await this.db.runAsync(
       `INSERT INTO wrong_answers
-         (equation, user_answer, correct_answer, topic, difficulty, answered_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+         (equation, user_answer, correct_answer, topic, category, difficulty, answered_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         entry.equation,
         entry.userAnswer,
         entry.correctAnswer,
         entry.topic,
+        entry.category,
         entry.difficulty,
         entry.timestamp,
       ],
@@ -195,10 +216,11 @@ export class SQLiteRepository {
       user_answer: string;
       correct_answer: string;
       topic: string;
+      category: 'arithmetic' | 'algebra' | 'systems';
       difficulty: string;
       answered_at: number;
     }>(
-      `SELECT id, equation, user_answer, correct_answer, topic, difficulty, answered_at
+      `SELECT id, equation, user_answer, correct_answer, topic, category, difficulty, answered_at
          FROM wrong_answers
         ORDER BY answered_at DESC
         LIMIT ?`,
@@ -210,6 +232,7 @@ export class SQLiteRepository {
       userAnswer: r.user_answer,
       correctAnswer: r.correct_answer,
       topic: r.topic,
+      category: r.category,
       difficulty: r.difficulty,
       timestamp: r.answered_at,
     }));
@@ -240,6 +263,40 @@ export class SQLiteRepository {
     );
   }
 
+  // ── Personal High Scores ────────────────────────────────────────────────────
+
+  async getHighScores(): Promise<HighScoreEntry[]> {
+    const rows = await this.db.getAllAsync<{
+      category: Category;
+      difficulty: Difficulty;
+      score: number;
+      achieved_at: number;
+    }>(
+      `SELECT category, difficulty, score, achieved_at
+         FROM high_scores
+        ORDER BY category, difficulty`,
+    );
+    return rows.map(row => ({
+      category: row.category,
+      difficulty: row.difficulty,
+      score: row.score,
+      achievedAt: row.achieved_at,
+    }));
+  }
+
+  async submitHighScore(category: Category, difficulty: Difficulty, score: number): Promise<boolean> {
+    const result = await this.db.runAsync(
+      `INSERT INTO high_scores (category, difficulty, score, achieved_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(category, difficulty) DO UPDATE SET
+         score = excluded.score,
+         achieved_at = excluded.achieved_at
+       WHERE excluded.score > high_scores.score`,
+      [category, difficulty, score, Date.now()],
+    );
+    return result.changes > 0;
+  }
+
   // ── Housekeeping ─────────────────────────────────────────────────────────────
 
   async clearAll(): Promise<void> {
@@ -248,6 +305,7 @@ export class SQLiteRepository {
         DELETE FROM sessions;
         DELETE FROM mastery;
         DELETE FROM wrong_answers;
+        DELETE FROM high_scores;
         UPDATE player SET xp = 0, games = 0 WHERE id = 1;
       `);
     });

@@ -11,9 +11,8 @@ import Animated, {
   cancelAnimation,
   type SharedValue,
 } from 'react-native-reanimated';
-import { Colors, FontSize, Spacing, Radius, Shadow } from '../constants/theme';
-import { triggerSuccessHaptic } from '../utils/haptics';
-import { useFontFamily } from '../store/progressStore';
+import { Colors, FontFamily, FontSize, Spacing, Radius, Shadow } from '../constants/theme';
+import { triggerHaptic } from '../utils/haptics';
 
 interface Props {
   newLevel: number;
@@ -61,9 +60,9 @@ function Particle({ p, particlesProgress }: { p: typeof PARTICLES[number]; parti
 
 export default function LevelUpOverlay({ newLevel, onClose }: Props) {
   const { width: screenWidth } = useWindowDimensions();
-  const headingFont = useFontFamily('heading');
-  const bodyFont = useFontFamily('body');
-  const monoBoldFont = useFontFamily('monoBold');
+  const headingFont = FontFamily.heading;
+  const bodyFont = FontFamily.body;
+  const monoBoldFont = FontFamily.monoBold;
 
   const scale = useSharedValue(0);
   const opacity = useSharedValue(0);
@@ -71,7 +70,7 @@ export default function LevelUpOverlay({ newLevel, onClose }: Props) {
   const particlesProgress = useSharedValue(0);
 
   useEffect(() => {
-    triggerSuccessHaptic();
+    triggerHaptic('success');
 
     opacity.value = withTiming(1, { duration: 300 });
     scale.value = withSpring(1, { damping: 12, stiffness: 90 });

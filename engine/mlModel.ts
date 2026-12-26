@@ -1,4 +1,5 @@
 import type { MasteryEntry } from '../data/repository';
+import { EQUATION_TOPICS_BY_MODE, type Category, type Difficulty, type EquationTopic } from '../constants/config';
 
 export interface MLReport {
   totalSamples: number;
@@ -9,7 +10,7 @@ export interface MLReport {
 }
 
 // All equation topics mapped to indexes for one-hot encoding
-export const ML_TOPICS = [
+export const ML_TOPICS: readonly EquationTopic[] = [
   'addition',
   'subtraction',
   'multiplication',
@@ -20,20 +21,7 @@ export const ML_TOPICS = [
   'algebra-rational',
   'systems-integer',
   'systems-decimal',
-] as const;
-
-export type MLTopic = (typeof ML_TOPICS)[number];
-
-// Helper: get topic difficulty factor
-function getTopicDifficultyFactor(topic: string): number {
-  if (['addition', 'subtraction', 'multiplication', 'division', 'mixed'].includes(topic)) {
-    return 1.0; // Easy
-  }
-  if (['algebra-one-step', 'algebra-two-step', 'algebra-rational'].includes(topic)) {
-    return 2.0; // Medium
-  }
-  return 3.0; // Hard
-}
+];
 
 /**
  * trainMathMastery — Historical Statistics and Topic Recommendation Model
@@ -63,18 +51,13 @@ export function trainMathMastery(masteryData: Record<string, MasteryEntry>): MLR
  * If adaptive practice is enabled, we select topics proportional to their historical error rate.
  */
 export function getWeightedTopicList(
-  difficulty: 'easy' | 'medium' | 'hard',
+  category: Category,
+  difficulty: Difficulty,
   masteryData: Record<string, MasteryEntry>,
-): Array<{ topic: string; weight: number }> {
+): Array<{ topic: EquationTopic; weight: number }> {
   const report = trainMathMastery(masteryData);
-
-  // Filter topics matching the requested difficulty
-  const targetTopics = report.predictions.filter(p => {
-    const fact = getTopicDifficultyFactor(p.topic);
-    if (difficulty === 'easy') return fact === 1.0;
-    if (difficulty === 'medium') return fact === 2.0;
-    return fact === 3.0; // hard
-  });
+  const availableTopics = EQUATION_TOPICS_BY_MODE[category][difficulty];
+  const targetTopics = report.predictions.filter(p => availableTopics.includes(p.topic as EquationTopic));
 
   // Compute weights: we want topics with HIGHER historical error rate to have HIGHER selection probability
   // We add a baseline constant (e.g. 0.1) to ensure even mastered topics have a tiny chance of appearing.
@@ -83,7 +66,7 @@ export function getWeightedTopicList(
     const stats = masteryData[t.topic] ?? { attempts: 0, correct: 0 };
     const weight = stats.attempts === 0 ? 0.5 : t.predictedErrorRate + 0.1;
     return {
-      topic: t.topic,
+      topic: t.topic as EquationTopic,
       weight,
     };
   });
